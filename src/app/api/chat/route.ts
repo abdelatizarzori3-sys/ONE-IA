@@ -57,6 +57,10 @@ export async function POST(request: NextRequest) {
     const kimiApiKey = process.env.KIMI_API_KEY || process.env.MOONSHOT_API_KEY || process.env.kimi;
     const groqApiKey = process.env.GROQ_API_KEY;
 
+    let provider = "";
+    let model = "";
+    let answer = "";
+
     const failures: string[] = [];
     const recordFailure = (providerName: string, status: number | string, message: string, providerModel: string) => {
       console.error("AI provider attempt failed", {
