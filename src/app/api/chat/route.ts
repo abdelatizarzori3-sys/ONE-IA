@@ -117,7 +117,7 @@ export async function POST(request: NextRequest) {
         name: "Kimi",
         apiKey: kimiApiKey,
         model: process.env.KIMI_MODEL || "kimi-k3.1-pro",
-        baseUrl: (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1").replace(/\\/+$/, ""),
+        baseUrl: (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1").replace(/\/+$/, ""),
       }] : []),
       ...(groqApiKey ? [{
         name: "Groq",
