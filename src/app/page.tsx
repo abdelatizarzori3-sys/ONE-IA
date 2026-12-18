@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { authClient } from "@/lib/auth/client";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Conversation = { id: string; title: string; updated_at: string };
@@ -25,12 +26,40 @@ export default function Home() {
   const ar = language === "AR";
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => { const selected = new URLSearchParams(window.location.search).get("agent"); if (selected) setAgentId(selected); const savedLanguage = window.localStorage.getItem("one-ai-language"); const savedTheme = window.localStorage.getItem("one-ai-theme"); if (savedLanguage === "AR" || savedLanguage === "EN") setLanguage(savedLanguage); if (savedTheme === "light" || savedTheme === "dark") { setTheme(savedTheme); document.documentElement.classList.toggle("light-mode", savedTheme === "light"); } }, []);
+  useEffect(() => {
+    const pendingMessage = window.sessionStorage.getItem("one-ai-pending-message");
+    if (!pendingMessage) return;
+    window.sessionStorage.removeItem("one-ai-pending-message");
+    authClient.getSession().then(({ data, error: sessionError }) => {
+      if (sessionError || !data?.user) {
+        window.sessionStorage.setItem("one-ai-pending-message", pendingMessage);
+        window.location.replace("/auth/sign-in");
+        return;
+      }
+      void send(pendingMessage);
+    }).catch(() => {
+      window.sessionStorage.setItem("one-ai-pending-message", pendingMessage);
+      window.location.replace("/auth/sign-in");
+    });
+  }, []);
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
 
   async function send(text = draft) {
     const value = text.trim();
     if (!value || busy) return;
+    try {
+      const { data: sessionData, error: sessionError } = await authClient.getSession();
+      if (sessionError || !sessionData?.user) {
+        window.sessionStorage.setItem("one-ai-pending-message", value);
+        window.location.assign("/auth/sign-in");
+        return;
+      }
+    } catch {
+      window.sessionStorage.setItem("one-ai-pending-message", value);
+      window.location.assign("/auth/sign-in");
+      return;
+    }
     const next: Message[] = [...messages, { role: "user", content: value }];
     setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
