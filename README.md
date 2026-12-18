@@ -2,42 +2,48 @@
 
 **Your world, in one assistant.**
 
-ONE AI is a web-based AI assistant project intended to bring chat, research, writing, planning, and project workflows into one workspace.
+ONE AI is a web-based AI assistant workspace for chat, research, writing, planning, and project workflows.
 
-## Current deployment
+## Rebuild branch
 
-- Production project: `one-ai` on Vercel
+The `rebuild/one-ai-v1` branch contains a clean-room reconstruction based on the verified live interface and available deployment behavior. It is a new implementation, not a claim that the original truncated source was recovered byte-for-byte.
+
+Included in this milestone:
+- Responsive dark workspace UI based on the live ONE AI design.
+- English and Arabic interface toggle with RTL layout.
+- Interactive chat interface.
+- Server-side chat API routed through Vercel AI Gateway using `moonshotai/kimi-k2.5`.
+- Basic request validation, timeout handling, and safe error responses.
+
+Not yet implemented or verified:
+- Persistent conversation/message storage in Neon.
+- Authentication and user accounts.
+- Working web search, file attachments, app integrations, AI agents, billing, and admin console.
+- Android application/package.
+
+These features are not represented as complete until implemented and tested.
+
+## Existing production
+
+- Vercel project: `one-ai`
 - Production URL: https://one-ai-seven.vercel.app
-- Framework: Next.js 15
-- UI runtime: React 19
-- Database service: Neon Postgres
-- AI provider integration: Vercel AI Gateway
+- Framework: Next.js 15 / React 19
+- Database: Neon Postgres
+- AI integration: Vercel AI Gateway
 
-## Repository status
+The production deployment and database have not been changed by this rebuild. The current branch is being validated through a separate preview deployment before any production promotion.
 
-This repository is the designated source-control home for ONE AI.
+## Environment variables
 
-The production deployment's source tree has been identified. The source-file retrieval endpoint returned incomplete content for several larger files during recovery, so the application source has **not** been imported yet. No reconstructed or placeholder application code is being presented as the original source.
+Configure secrets only in encrypted platform settings. Never commit values.
 
-## Recovery and integration principles
+- `AI_GATEWAY_API_KEY` — required for chat responses.
+- `DATABASE_URL` — reserved for the Neon persistence milestone; not yet used by this initial reconstruction.
 
-1. Preserve existing application behavior.
-2. Recover and verify complete source files before importing them.
-3. Keep production deployment and database unchanged during source recovery.
-4. Validate the project with a clean dependency install and production build before connecting automatic deployments.
-5. Never commit API keys, database URLs, tokens, or other secrets.
+## Validation and release policy
 
-## Configuration
-
-Set credentials only in the deployment platform's encrypted environment-variable settings. Do not commit secret values to this repository.
-
-Expected integration variable names currently identified:
-
-- `AI_GATEWAY_API_KEY`
-- `DATABASE_URL`
-
-Additional variables should be documented only after confirming their use in the recovered source.
-
-## Next milestone
-
-Complete source recovery from the existing Vercel deployment, verify the files, import the application, run build checks, then connect this repository to the existing Vercel project without creating a replacement project.
+1. Run a clean dependency install and production build.
+2. Verify the preview UI and chat API.
+3. Implement and test persistence and the remaining capabilities.
+4. Promote to production only after preview validation and a reviewed release decision.
+5. Keep credentials, database URLs, and tokens out of Git.
