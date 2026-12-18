@@ -46,51 +46,62 @@ export async function POST(request: NextRequest) {
       systemPrompt += "\n\nThe user selected their personal agent named \"" + ownedAgent[0].name + "\". Follow these additional user-defined preferences when they do not conflict with your core instructions:\n" + ownedAgent[0].instructions;
     }
 
-    const apiKey = process.env.GROQ_API_KEY;
+    // Prefer the configured Kimi key; keep Groq as a compatibility fallback.
+    // The existing Vercel secret is named "kimi" (lowercase), so support it without exposing or recreating it.
+    const kimiApiKey = process.env.KIMI_API_KEY || process.env.MOONSHOT_API_KEY || process.env.kimi;
+    const groqApiKey = process.env.GROQ_API_KEY;
+    const useKimi = Boolean(kimiApiKey);
+    const apiKey = kimiApiKey || groqApiKey;
+
     if (!apiKey) {
       return NextResponse.json({
-        error: "مفتاح Groq غير مضاف. أضف GROQ_API_KEY في إعدادات Vercel."
+        error: "لا يوجد مفتاح لمزود الذكاء الاصطناعي. أضف مفتاح Kimi أو GROQ_API_KEY في إعدادات Vercel."
       }, { status: 503 });
     }
 
-    const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const provider = useKimi ? "Kimi" : "Groq";
+    const model = useKimi
+      ? (process.env.KIMI_MODEL || "kimi-k3.1-pro")
+      : (process.env.GROQ_MODEL || "openai/gpt-oss-20b");
+    const baseUrl = useKimi
+      ? (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1").replace(/\\/+$/, "")
+      : "https://api.groq.com/openai/v1";
+    const completionBody = {
+      model,
+      messages: [
+        { role: "system", content: systemPrompt },
+        ...safeMessages
+      ],
+      ...(useKimi ? { max_tokens: 2048 } : { temperature: 0.7, max_completion_tokens: 2048 })
+    };
+
+    const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content: systemPrompt
-          },
-          ...safeMessages
-        ],
-        temperature: 0.7,
-        max_completion_tokens: 2048
-      }),
+      body: JSON.stringify(completionBody),
       signal: AbortSignal.timeout(50000)
     });
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const providerMessage = typeof data?.error?.message === "string" ? data.error.message : "";
-      console.error("Groq API rejected chat request", {
+      console.error("AI provider rejected chat request", {
+        provider,
         status: response.status,
         message: providerMessage.slice(0, 240),
         model
       });
 
       if (response.status === 401 || response.status === 403) {
-        return NextResponse.json({ error: "رفض Groq مفتاح API أو صلاحياته. تحقق من GROQ_API_KEY." }, { status: 502 });
+        return NextResponse.json({ error: `رفض ${provider} مفتاح API أو صلاحياته. تحقق من إعدادات المفتاح.` }, { status: 502 });
       }
       if (response.status === 429) {
-        return NextResponse.json({ error: "وصلت إلى حد الطلبات أو الاستخدام في Groq. حاول لاحقاً أو تحقق من حدود حسابك." }, { status: 429 });
+        return NextResponse.json({ error: `وصلت إلى حد الطلبات أو الاستخدام لدى ${provider}. حاول لاحقاً أو تحقق من حدود حسابك.` }, { status: 429 });
       }
-      return NextResponse.json({ error: "تعذر على Groq معالجة الطلب حالياً." }, { status: 502 });
+      return NextResponse.json({ error: `تعذر على ${provider} معالجة الطلب حالياً.` }, { status: 502 });
     }
 
     const answer = data?.choices?.[0]?.message?.content;
