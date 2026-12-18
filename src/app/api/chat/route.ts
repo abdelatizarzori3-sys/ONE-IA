@@ -10,8 +10,13 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}
 
 export async function POST(request: NextRequest) {
   try {
-    const { data: session } = await auth.getSession();
+    const { data: session, error: sessionError } = await auth.getSession();
     const user = session?.user;
+    console.info("ONE AI auth diagnostic", {
+      cookiePresent: Boolean(request.headers.get("cookie")),
+      authenticated: Boolean(user),
+      sessionError: sessionError instanceof Error ? sessionError.message : sessionError ? "session_error" : null,
+    });
     if (!user) {
       return NextResponse.json({ error: "سجّل الدخول أولاً لاستخدام ONE AI." }, { status: 401 });
     }
