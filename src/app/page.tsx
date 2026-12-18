@@ -64,8 +64,17 @@ export default function Home() {
     setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
       const response = await fetch("/api/chat", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId, agentId }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not connect to ONE AI.");
+      const responseText = await response.text();
+      let data: { error?: string; answer?: string; conversationId?: string };
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        throw new Error(response.ok
+          ? "أعاد الخادم استجابة غير مفهومة. حاول مرة أخرى."
+          : `تعذر الاتصال بالخادم (HTTP ${response.status}).`);
+      }
+      if (!response.ok) throw new Error(data.error || `تعذر الاتصال بـ ONE AI (HTTP ${response.status}).`);
+      if (typeof data.answer !== "string" || !data.answer.trim()) throw new Error("لم يصل رد صالح من ONE AI.");
       setConversationId(data.conversationId ?? conversationId);
       setMessages([...next, { role: "assistant", content: data.answer }]);
     } catch (e) {
