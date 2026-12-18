@@ -35,6 +35,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "لا توجد رسالة مستخدم صالحة." }, { status: 400 });
     }
 
+    let systemPrompt = "You are ONE AI, a helpful, accurate, multilingual assistant. Reply in the user's language. Be clear about uncertainty and never claim to have performed actions you did not perform.";
+    if (body.agentId !== undefined && body.agentId !== null) {
+      if (typeof body.agentId !== "string" || !uuidPattern.test(body.agentId)) {
+        return NextResponse.json({ error: "معرّف الوكيل غير صالح." }, { status: 400 });
+      }
+      const sql = neon(process.env.DATABASE_URL!);
+      const ownedAgent = await sql\`SELECT name, instructions FROM agents WHERE id = ${body.agentId}::uuid AND user_id = ${user.id} LIMIT 1\`;
+      if (!ownedAgent.length) return NextResponse.json({ error: "الوكيل غير موجود أو لا تملك صلاحية استخدامه." }, { status: 404 });
+      systemPrompt += "\n\nThe user selected their personal agent named \"" + ownedAgent[0].name + "\". Follow these additional user-defined preferences when they do not conflict with your core instructions:\n" + ownedAgent[0].instructions;
+    }
+
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {
       return NextResponse.json({
@@ -54,7 +65,7 @@ export async function POST(request: NextRequest) {
         messages: [
           {
             role: "system",
-            content: "You are ONE AI, a helpful, accurate, multilingual assistant. Reply in the user's language. Be clear about uncertainty and never claim to have performed actions you did not perform."
+            content: systemPrompt
           },
           ...safeMessages
         ],
