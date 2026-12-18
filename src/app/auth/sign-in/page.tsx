@@ -20,6 +20,14 @@ export default function SignInPage() {
         ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
         : await authClient.signIn.email({ email: email.trim(), password });
       if (result.error) throw new Error(result.error.message || "Authentication failed.");
+
+      // Confirm that the browser received a usable session before navigating away.
+      if (mode === "signin") {
+        const session = await authClient.getSession();
+        if (session.error || !session.data?.user) {
+          throw new Error("تم قبول طلب تسجيل الدخول، لكن لم يتم إنشاء جلسة نشطة. حدّث الصفحة وحاول مرة أخرى.");
+        }
+      }
       window.location.assign("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not complete authentication.");
