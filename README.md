@@ -16,6 +16,7 @@ All work in this milestone is isolated on `rebuild/one-ai-v1`. Production aliase
 - Authenticated chat API with bounded input validation and safe provider error handling.
 - User-owned conversation history, conversation loading, and deletion endpoints.
 - Personal AI agent CRUD: create, edit, delete, list, and select an agent for a chat.
+- Text-file attachments in the chat composer (TXT, MD, CSV, JSON, XML, LOG; 10 KB file limit; content is included in the submitted message).
 - Postgres ownership checks on conversations and agents.
 - Neon database indexes for user-scoped conversation and agent lists.
 - Next.js 16.5.3 security patch line.
@@ -35,7 +36,7 @@ Never commit secret values to this repository.
 
 - A real sign-up / sign-in / sign-out browser session test is still required.
 - Chat responses depend on a valid Groq API key; the current configured key is invalid.
-- Web search, deep research, file uploads, external app connections, billing, subscription management, and admin console are not implemented yet.
+- Web search, deep research, binary/PDF/Office/image uploads, external app connections, billing, subscription management, and admin console are not implemented yet.
 - Personal agent management is implemented; agent execution depends on the chat provider being available.
 - No Android application/package is included in this repository.
 
