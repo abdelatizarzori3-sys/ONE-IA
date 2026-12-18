@@ -21,18 +21,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "صيغة الرسائل غير صالحة أو أطول من الحد المسموح." }, { status: 400 });
     }
 
-    // Vercel deployments receive an OIDC token automatically. Prefer it over a
-    // manually managed API key; retain the key as a fallback for non-Vercel use.
-    const credential = process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY;
-    if (!credential) {
-      return NextResponse.json({ error: "مصادقة خدمة الذكاء الاصطناعي غير مهيأة على الخادم." }, { status: 503 });
+    const apiKey = process.env.KIMI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json({
+        error: "مفتاح Kimi غير مضاف بعد. أضف KIMI_API_KEY في إعدادات Vercel."
+      }, { status: 503 });
     }
 
-    const model = process.env.AI_GATEWAY_MODEL || "moonshotai/kimi-k2.5";
-    const response = await fetch("https://ai-gateway.vercel.sh/v1/chat/completions", {
+    const model = process.env.KIMI_MODEL || "kimi-k3.1-pro";
+    const response = await fetch("https://api.moonshot.ai/v1/chat/completions", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${credential}`,
+        Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
@@ -51,47 +51,33 @@ export async function POST(request: NextRequest) {
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const gatewayCode = typeof data?.error?.code === "string" ? data.error.code : "";
-      const gatewayMessage = typeof data?.error?.message === "string" ? data.error.message : "";
-      const actionUrl = typeof data?.error?.action_url === "string" ? data.error.action_url : "";
-      console.error("AI Gateway rejected chat request", {
+      const providerMessage = typeof data?.error?.message === "string" ? data.error.message : "";
+      console.error("Kimi API rejected chat request", {
         status: response.status,
-        code: gatewayCode || "unspecified",
-        message: gatewayMessage.slice(0, 240),
-        model,
-        auth: process.env.VERCEL_OIDC_TOKEN ? "oidc" : "api_key"
+        message: providerMessage.slice(0, 240),
+        model
       });
 
-      if (gatewayCode === "customer_verification_required" && actionUrl) {
-        return NextResponse.json({
-          error: "تتطلب خدمة الذكاء الاصطناعي تأكيد وسيلة الدفع في حساب Vercel.",
-          actionUrl
-        }, { status: 403 });
-      }
-      if (response.status === 401) {
-        return NextResponse.json({ error: "فشلت مصادقة خدمة الذكاء الاصطناعي. تحقق من إعدادات Vercel." }, { status: 502 });
+      if (response.status === 401 || response.status === 403) {
+        return NextResponse.json({ error: "رفضت Kimi المفتاح أو صلاحية الحساب. تحقق من مفتاح KIMI_API_KEY وحالة الحساب." }, { status: 502 });
       }
       if (response.status === 402) {
-        return NextResponse.json({ error: "رصيد AI Gateway غير كافٍ أو تم بلوغ حد الإنفاق." }, { status: 503 });
+        return NextResponse.json({ error: "رصيد حساب Kimi غير كافٍ أو يلزم تفعيل الفوترة." }, { status: 503 });
       }
       if (response.status === 429) {
-        return NextResponse.json({ error: "طلبات الذكاء الاصطناعي كثيرة حالياً. انتظر قليلاً ثم أعد المحاولة." }, { status: 429 });
+        return NextResponse.json({ error: "طلبات Kimi كثيرة حالياً. انتظر قليلاً ثم أعد المحاولة." }, { status: 429 });
       }
-      return NextResponse.json({
-        error: gatewayCode
-          ? `رفضت بوابة الذكاء الاصطناعي الطلب (${gatewayCode}).`
-          : "رفضت بوابة الذكاء الاصطناعي الطلب. راجع إعدادات المصادقة والفوترة."
-      }, { status: 502 });
+      return NextResponse.json({ error: "تعذر على Kimi معالجة الطلب حالياً." }, { status: 502 });
     }
 
     const answer = data?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) {
-      return NextResponse.json({ error: "وصل رد غير مكتمل من خدمة الذكاء الاصطناعي." }, { status: 502 });
+      return NextResponse.json({ error: "وصل رد غير مكتمل من Kimi." }, { status: 502 });
     }
 
     return NextResponse.json({ answer, conversationId: body.conversationId ?? null });
   } catch (error) {
-    console.error("Chat route error:", error instanceof Error ? error.message : "unknown");
+    console.error("Kimi chat route error:", error instanceof Error ? error.message : "unknown");
     return NextResponse.json({ error: "حدث خطأ أثناء معالجة الطلب. حاول مرة أخرى." }, { status: 500 });
   }
 }
