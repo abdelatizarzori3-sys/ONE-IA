@@ -1,0 +1,67 @@
+"use client";
+
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+
+type Message = { role: "user" | "assistant"; content: string };
+const prompts = ["Research a topic in depth", "Write a professional email", "Build and debug code", "Plan my next project"];
+
+export default function Home() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [language, setLanguage] = useState<"EN" | "AR">("EN");
+  const [active, setActive] = useState("Home");
+  const [mobileNav, setMobileNav] = useState(false);
+  const bottom = useRef<HTMLDivElement>(null);
+  const ar = language === "AR";
+  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
+
+  async function send(text = draft) {
+    const value = text.trim();
+    if (!value || busy) return;
+    const next: Message[] = [...messages, { role: "user", content: value }];
+    setMessages(next); setDraft(""); setError(""); setBusy(true); setActive("Chat");
+    try {
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16) }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not connect to ONE AI.");
+      setMessages([...next, { role: "assistant", content: data.answer }]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not connect to ONE AI.");
+    } finally { setBusy(false); }
+  }
+  function submit(e: FormEvent) { e.preventDefault(); void send(); }
+  function keyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
+  }
+  const nav = ["Home", "Chat", "Explore", "AI Agents", "Workspace", "History"];
+  return <main className="shell" dir={ar ? "rtl" : "ltr"}>
+    <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
+      <div className="brand"><span className="brand-mark">✳</span><span>ONE <b>AI</b><small>YOUR WORLD, ONE ASSISTANT</small></span></div>
+      <div className="workspace"><span className="avatar">A</span><span>{ar ? "مساحة العمل الشخصية" : "Personal workspace"}<small>{ar ? "الخطة المجانية" : "Free plan"}</small></span><span className="dots">···</span></div>
+      <div className="nav-label">{ar ? "مساحة العمل" : "WORKSPACE"}</div>
+      {nav.map((item, i) => <button key={item} onClick={() => { setActive(item); setMobileNav(false); }} className={`nav-item ${active === item ? "selected" : ""}`}><span>{["⌂","◌","⌕","✧","▤","◷"][i]}</span>{ar ? ["الرئيسية","المحادثة","استكشف","الوكلاء الذكيون","مساحة العمل","السجل"][i] : item}</button>)}
+      <div className="side-bottom"><button className="nav-item" onClick={() => setError(ar ? "الإعدادات قيد التطوير." : "Settings are coming soon.")}><span>⚙</span>{ar ? "الإعدادات" : "Settings"}</button>
+        <div className="upgrade"><div className="glow-dot">✦</div><b>{ar ? "اكتشف المزيد مع Pro" : "Unlock more with Pro"}</b><p>{ar ? "ذكاء أكبر. إمكانيات أكثر." : "More intelligence. More possibilities."}</p><button onClick={() => setError(ar ? "الخطط ستكون متاحة قريباً." : "Plans will be available soon.")}>{ar ? "استكشف الخطط ↗" : "Explore plans ↗"}</button></div>
+        <div className="profile"><span className="avatar">A</span><span>{ar ? "حسابي" : "My account"}<small>{ar ? "الخطة الشخصية" : "Personal plan"}</small></span><span className="dots">···</span></div>
+      </div>
+    </aside>
+    <section className="main">
+      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)}>☰</button><div className="crumb">{ar ? "مساحة العمل" : "Workspace"} <span>/</span> {active}</div><div className="top-actions"><button className="icon-btn" onClick={() => setLanguage(ar ? "EN" : "AR")}>{ar ? "English" : "عربي"}</button><button className="icon-btn" onClick={() => document.documentElement.classList.toggle("light-mode")}>◐</button><button className="avatar">A</button></div></header>
+      <div className={`content ${messages.length ? "chat-content" : ""}`}>
+        {messages.length === 0 ? <>
+          <div className="eyebrow"><span className="live-dot"></span>{ar ? "مساحة عملك الذكية" : "YOUR INTELLIGENT WORKSPACE"}</div>
+          <h1>{ar ? "عالمك، في مساعد واحد." : "Your world, in one assistant."}</h1>
+          <p className="subtitle">{ar ? "فكّر، ابحث، اكتب وأنشئ — كل ذلك من مساحة عمل ذكية واحدة." : "Think, research, write and build — all from one intelligent workspace."}</p>
+          <div className="orb-wrap"><div className="orb"><div className="orb-core"></div></div><div className="orb-caption">ONE AI <span>•</span> {ar ? "جاهز عندما تكون مستعداً" : "READY WHEN YOU ARE"}</div></div>
+          <div className="suggestions">{prompts.map((p, i) => <button key={p} className="suggestion" onClick={() => void send(ar ? ["ابحث بعمق في موضوع","اكتب بريداً إلكترونياً احترافياً","ساعدني في بناء وتصحيح الكود","خطط لمشروعي القادم"][i] : p)}><span className="suggest-icon">{["⌕","✎","⌘","✧"][i]}</span><span>{ar ? ["ابحث بعمق في موضوع","اكتب بريداً احترافياً","أنشئ وصحح الكود","خطط لمشروعك القادم"][i] : p}</span><b>↗</b></button>)}</div>
+        </> : <div className="conversation"><div className="eyebrow"><span className="live-dot"></span>ONE AI · CHAT</div>{messages.map((m,i) => <article key={i} className={`message ${m.role}`}><div className="message-avatar">{m.role === "user" ? "A" : "✳"}</div><div><div className="message-role">{m.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}</div><div className="message-text">{m.content}</div></div></article>)}{busy && <div className="thinking"><span></span><span></span><span></span>{ar ? "يفكر ONE AI..." : "ONE AI is thinking..."}</div>}<div ref={bottom}/></div>}
+        <form className="composer" onSubmit={submit}><textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={keyDown} placeholder={ar ? "اسأل أي شيء. ما الذي تريد العمل عليه؟" : "Ask anything. What would you like to work on?"} rows={2} /><div className="composer-footer"><div className="composer-tools"><button type="button" onClick={() => setError(ar ? "إرفاق الملفات سيكون متاحاً قريباً." : "File attachments are coming soon.")}>＋ <span>{ar ? "إرفاق" : "Attach"}</span></button><button type="button" onClick={() => setError(ar ? "البحث على الويب قيد الإعداد." : "Web search is being prepared.")}>◎ <span>{ar ? "بحث الويب" : "Web search"}</span></button><button type="button" onClick={() => setError(ar ? "البحث العميق قيد الإعداد." : "Deep research is being prepared.")}>⌕ <span>{ar ? "بحث عميق" : "Research"}</span></button><button type="button" onClick={() => setError(ar ? "ربط التطبيقات قيد الإعداد." : "App connections are being prepared.")}>⌘ <span>{ar ? "ربط التطبيقات" : "Connect apps"}</span></button></div><button className="send" type="submit" disabled={!draft.trim() || busy}>{busy ? "…" : "↑"}</button></div></form>
+        {error && <div className="error-note" role="status">{error}<button onClick={() => setError("")}>×</button></div>}
+        <div className="disclaimer">{ar ? "قد يخطئ ONE AI. تحقق من المعلومات المهمة قبل اتخاذ أي إجراء." : "ONE AI can make mistakes. Verify important information before acting."}</div>
+        <div className="footer-stats"><span>✳ {ar ? "مساحة عمل آمنة" : "Secure workspace"}</span><span>•</span><span>{ar ? "صُنع لكل فكرة" : "Built for every idea"}</span><span className="version">ONE AI · 1.0</span></div>
+      </div>
+    </section>
+  </main>;
+}
