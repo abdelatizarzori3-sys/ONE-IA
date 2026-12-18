@@ -92,7 +92,7 @@ export default function Home() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not rename conversation.");
-      setHistory(current => current.map(item => item.id === id ? { ...item, title: data.conversation.title, updated_at: data.conversation.updated_at } : item));
+      await loadHistory();
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not rename conversation.");
