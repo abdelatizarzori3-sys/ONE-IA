@@ -13,23 +13,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "أرسل رسالة صالحة للبدء." }, { status: 400 });
     }
 
-    const safeMessages = messages.filter((m) =>
-      m && ["user", "assistant"].includes(m.role) && typeof m.content === "string"
-    ).slice(-16);
+    const safeMessages = messages
+      .filter((m) => m && ["user", "assistant"].includes(m.role) && typeof m.content === "string")
+      .slice(-16);
 
     if (!safeMessages.length || safeMessages.some((m) => m.content.length > 12000)) {
       return NextResponse.json({ error: "صيغة الرسائل غير صالحة أو أطول من الحد المسموح." }, { status: 400 });
     }
 
-    const apiKey = process.env.KIMI_API_KEY;
+    const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({
-        error: "مفتاح Kimi غير مضاف بعد. أضف KIMI_API_KEY في إعدادات Vercel."
+        error: "مفتاح OpenAI غير مضاف. أضف OPENAI_API_KEY في إعدادات Vercel."
       }, { status: 503 });
     }
 
-    const model = process.env.KIMI_MODEL || "kimi-k3.1-pro";
-    const response = await fetch("https://api.moonshot.ai/v1/chat/completions", {
+    const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -52,41 +52,29 @@ export async function POST(request: NextRequest) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const providerMessage = typeof data?.error?.message === "string" ? data.error.message : "";
-      const providerMessageLower = providerMessage.toLowerCase();
-      console.error("Kimi API rejected chat request", {
+      console.error("OpenAI API rejected chat request", {
         status: response.status,
         message: providerMessage.slice(0, 240),
         model
       });
 
       if (response.status === 401 || response.status === 403) {
-        return NextResponse.json({ error: "رفضت Kimi المفتاح أو صلاحية الحساب. تحقق من مفتاح KIMI_API_KEY وحالة الحساب." }, { status: 502 });
-      }
-      if (
-        response.status === 402 ||
-        (response.status === 429 &&
-          (providerMessageLower.includes("insufficient balance") ||
-           providerMessageLower.includes("account") && providerMessageLower.includes("suspended") ||
-           providerMessageLower.includes("recharge")))
-      ) {
-        return NextResponse.json({
-          error: "حساب Moonshot/Kimi موقوف مؤقتاً بسبب عدم كفاية الرصيد. أضف رصيداً أو فعّل الفوترة من لوحة Moonshot، ثم أعد المحاولة."
-        }, { status: 402 });
+        return NextResponse.json({ error: "رفض OpenAI مفتاح API أو صلاحيات المشروع. تحقق من OPENAI_API_KEY." }, { status: 502 });
       }
       if (response.status === 429) {
-        return NextResponse.json({ error: "طلبات Kimi كثيرة حالياً. انتظر قليلاً ثم أعد المحاولة." }, { status: 429 });
+        return NextResponse.json({ error: "وصلت إلى حد الاستخدام أو الرصيد في OpenAI API. تحقق من Limits وBilling في منصة OpenAI." }, { status: 429 });
       }
-      return NextResponse.json({ error: "تعذر على Kimi معالجة الطلب حالياً." }, { status: 502 });
+      return NextResponse.json({ error: "تعذر على OpenAI معالجة الطلب حالياً." }, { status: 502 });
     }
 
     const answer = data?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) {
-      return NextResponse.json({ error: "وصل رد غير مكتمل من Kimi." }, { status: 502 });
+      return NextResponse.json({ error: "وصل رد غير مكتمل من OpenAI." }, { status: 502 });
     }
 
     return NextResponse.json({ answer, conversationId: body.conversationId ?? null });
   } catch (error) {
-    console.error("Kimi chat route error:", error instanceof Error ? error.message : "unknown");
+    console.error("OpenAI chat route error:", error instanceof Error ? error.message : "unknown");
     return NextResponse.json({ error: "حدث خطأ أثناء معالجة الطلب. حاول مرة أخرى." }, { status: 500 });
   }
 }
