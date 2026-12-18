@@ -41,13 +41,13 @@ export default function Home() {
   }
   async function handleAttachment(file?: File) {
     if (!file) return;
-    const allowed = /\\.(txt|md|csv|json|xml|log)$/i.test(file.name);
+    const allowed = /\.(txt|md|csv|json|xml|log)$/i.test(file.name);
     if (!allowed) { setError(ar ? "حالياً ندعم الملفات النصية فقط: TXT وMD وCSV وJSON وXML وLOG." : "Text files only for now: TXT, MD, CSV, JSON, XML, and LOG."); return; }
     if (file.size > 10000) { setError(ar ? "الحد الأقصى للملف 10 كيلوبايت في هذه المرحلة." : "The current file limit is 10 KB."); return; }
     try {
       const text = await file.text();
       if (!text.trim()) { setError(ar ? "الملف فارغ." : "The file is empty."); return; }
-      const block = "\\n\\n--- Attached file: " + file.name.replace(/[\\r\\n]/g, "") + " ---\\n" + text.slice(0, 8000) + "\\n--- End attached file ---";
+      const block = "\n\n--- Attached file: " + file.name.replace(/[\r\n]/g, "") + " ---\n" + text.slice(0, 8000) + "\n--- End attached file ---";
       if ((draft + block).length > 12000) { setError(ar ? "محتوى الملف يتجاوز الحد المسموح للرسالة." : "The file content would exceed the message limit."); return; }
       setDraft(current => current + block);
       setAttachedName(file.name);
