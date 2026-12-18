@@ -62,7 +62,12 @@ export async function POST(request: NextRequest) {
 
     if (geminiApiKey) {
       provider = "Gemini";
-      model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      // Gemini has retired gemini-2.5-flash for some new users.
+      // Migrate that old setting to the currently recommended lightweight model.
+      const configuredGeminiModel = process.env.GEMINI_MODEL;
+      model = !configuredGeminiModel || configuredGeminiModel === "gemini-2.5-flash"
+        ? "gemini-3.5-flash-lite"
+        : configuredGeminiModel;
       const geminiContents = safeMessages.map((message) => ({
         role: message.role === "assistant" ? "model" : "user",
         parts: [{ text: message.content }]
@@ -90,10 +95,13 @@ export async function POST(request: NextRequest) {
           model
         });
         if (response.status === 401 || response.status === 403 || response.status === 400) {
-          return NextResponse.json({ error: `رفض Gemini المفتاح أو الطلب. تحقق من صلاحية المفتاح وإعدادات النموذج.` }, { status: 502 });
+          return NextResponse.json({ error: "رفض Gemini المفتاح أو الطلب. تحقق من صلاحية المفتاح وإعدادات النموذج." }, { status: 502 });
         }
         if (response.status === 429) {
           return NextResponse.json({ error: "وصلت إلى حد الاستخدام لدى Gemini. تحقق من حدود حسابك وحاول لاحقاً." }, { status: 429 });
+        }
+        if (response.status === 404) {
+          return NextResponse.json({ error: "نموذج Gemini المحدد غير متاح. حدّث إعداد GEMINI_MODEL إلى نموذج مدعوم." }, { status: 502 });
         }
         return NextResponse.json({ error: "تعذر على Gemini معالجة الطلب حالياً." }, { status: 502 });
       }
