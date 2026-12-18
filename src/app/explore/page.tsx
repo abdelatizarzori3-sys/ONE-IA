@@ -45,13 +45,13 @@ export default function ExplorePage() {
       <div style={{ marginTop: 28, display: "flex", flexWrap: "wrap", gap: 8 }}>
         {categories.map(item => <button key={item} onClick={() => setCategory(item)} aria-pressed={category === item} style={{ padding: "9px 14px", borderRadius: 20, border: category === item ? "1px solid #57d6e2" : "1px solid rgba(160,190,230,.18)", color: category === item ? "#07111a" : "#b8c7da", background: category === item ? "#70dce8" : "rgba(13,20,32,.8)", cursor: "pointer", fontSize: 12 }}>{item}</button>)}
       </div>
-      <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search ideas and templates..." aria-label="Search templates" style={{ width: "100%", boxSizing: "border-box", margin: "18px 0 22px", padding: "14px 16px", borderRadius: 12, border: "1px solid rgba(160,190,230,.18)", background: "rgba(13,20,32,.85)", color: "#f4f7fb", outline: "none", fontSize: 13 }} />
+      <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search ideas and templates..." aria-label="Search templates" style={{ width: "100%", boxSizing: "border-box", margin: "18px 0 22px", padding: "14px 16px", borderRadius: 12, border: "1px solid rgba(160,190,230,.18)", background: "rgba(13,20,32,.85)", color: "#f4f7fb", outline: "none", fontSize: 13 }} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,230px),1fr))", gap: 14 }}>
         {visible.map(item => <article key={item.title} style={{ display: "flex", flexDirection: "column", minHeight: 190, padding: 19, borderRadius: 16, border: "1px solid rgba(160,190,230,.15)", background: "linear-gradient(145deg,rgba(16,28,44,.96),rgba(9,16,27,.96))" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><span style={{ color: "#70dce8", fontSize: 23 }}>{item.icon}</span><span style={{ color: "#8194ad", fontSize: 10 }}>{item.category}</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><span aria-hidden="true" style={{ color: "#70dce8", fontSize: 23 }}>{item.icon}</span><span style={{ color: "#8194ad", fontSize: 10 }}>{item.category}</span></div>
           <h2 style={{ fontSize: 16, margin: "17px 0 7px" }}>{item.title}</h2>
           <p style={{ color: "#91a1b8", fontSize: 12, lineHeight: 1.7, margin: "0 0 18px" }}>{item.description}</p>
-          <button onClick={() => void copyPrompt(item)} style={{ marginTop: "auto", padding: "10px 12px", borderRadius: 9, border: "1px solid rgba(112,220,232,.25)", color: "#8be8ee", background: "rgba(61,171,194,.1)", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>{copied === item.title ? "Copied ✓" : "Copy prompt ↗"}</button>
+          <button type="button" aria-label={`Copy ${item.title} prompt`} onClick={() => void copyPrompt(item)} style={{ marginTop: "auto", padding: "10px 12px", borderRadius: 9, border: "1px solid rgba(112,220,232,.25)", color: "#8be8ee", background: "rgba(61,171,194,.1)", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>{copied === item.title ? "Copied ✓" : "Copy prompt ↗"}</button>
         </article>)}
       </div>
       {visible.length === 0 && <p style={{ color: "#91a1b8", padding: 24, textAlign: "center" }}>No matching templates. Try another search.</p>}
