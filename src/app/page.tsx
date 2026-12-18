@@ -18,6 +18,8 @@ export default function Home() {
   const [active, setActive] = useState("Home");
   const [mobileNav, setMobileNav] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [attachedName, setAttachedName] = useState("");
   const ar = language === "AR";
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => { const selected = new URLSearchParams(window.location.search).get("agent"); if (selected) setAgentId(selected); }, []);
@@ -26,7 +28,7 @@ export default function Home() {
     const value = text.trim();
     if (!value || busy) return;
     const next: Message[] = [...messages, { role: "user", content: value }];
-    setMessages(next); setDraft(""); setError(""); setBusy(true); setActive("Chat");
+    setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId, agentId }) });
       const data = await response.json();
@@ -36,6 +38,25 @@ export default function Home() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not connect to ONE AI.");
     } finally { setBusy(false); }
+  }
+  async function handleAttachment(file?: File) {
+    if (!file) return;
+    const allowed = /\\.(txt|md|csv|json|xml|log)$/i.test(file.name);
+    if (!allowed) { setError(ar ? "حالياً ندعم الملفات النصية فقط: TXT وMD وCSV وJSON وXML وLOG." : "Text files only for now: TXT, MD, CSV, JSON, XML, and LOG."); return; }
+    if (file.size > 10000) { setError(ar ? "الحد الأقصى للملف 10 كيلوبايت في هذه المرحلة." : "The current file limit is 10 KB."); return; }
+    try {
+      const text = await file.text();
+      if (!text.trim()) { setError(ar ? "الملف فارغ." : "The file is empty."); return; }
+      const block = "\\n\\n--- Attached file: " + file.name.replace(/[\\r\\n]/g, "") + " ---\\n" + text.slice(0, 8000) + "\\n--- End attached file ---";
+      if ((draft + block).length > 12000) { setError(ar ? "محتوى الملف يتجاوز الحد المسموح للرسالة." : "The file content would exceed the message limit."); return; }
+      setDraft(current => current + block);
+      setAttachedName(file.name);
+      setError("");
+    } catch {
+      setError(ar ? "تعذر قراءة الملف." : "Could not read this file.");
+    } finally {
+      if (fileInput.current) fileInput.current.value = "";
+    }
   }
   async function loadHistory() {
     const response = await fetch("/api/conversations");
@@ -80,9 +101,9 @@ export default function Home() {
           <div className="orb-wrap"><div className="orb"><div className="orb-core"></div></div><div className="orb-caption">ONE AI <span>•</span> {ar ? "جاهز عندما تكون مستعداً" : "READY WHEN YOU ARE"}</div></div>
           <div className="suggestions">{prompts.map((p, i) => <button key={p} className="suggestion" onClick={() => void send(ar ? ["ابحث بعمق في موضوع","اكتب بريداً إلكترونياً احترافياً","ساعدني في بناء وتصحيح الكود","خطط لمشروعي القادم"][i] : p)}><span className="suggest-icon">{["⌕","✎","⌘","✧"][i]}</span><span>{ar ? ["ابحث بعمق في موضوع","اكتب بريداً احترافياً","أنشئ وصحح الكود","خطط لمشروعك القادم"][i] : p}</span><b>↗</b></button>)}</div>
         </> : <div className="conversation"><div className="eyebrow"><span className="live-dot"></span>ONE AI · CHAT</div>{messages.map((m,i) => <article key={i} className={`message ${m.role}`}><div className="message-avatar">{m.role === "user" ? "A" : "✳"}</div><div><div className="message-role">{m.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}</div><div className="message-text">{m.content}</div></div></article>)}{busy && <div className="thinking"><span></span><span></span><span></span>{ar ? "يفكر ONE AI..." : "ONE AI is thinking..."}</div>}<div ref={bottom}/></div>}
-        <form className="composer" onSubmit={submit}><textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={keyDown} placeholder={ar ? "اسأل أي شيء. ما الذي تريد العمل عليه؟" : "Ask anything. What would you like to work on?"} rows={2} /><div className="composer-footer"><div className="composer-tools"><button type="button" onClick={() => setError(ar ? "إرفاق الملفات سيكون متاحاً قريباً." : "File attachments are coming soon.")}>＋ <span>{ar ? "إرفاق" : "Attach"}</span></button><button type="button" onClick={() => setError(ar ? "البحث على الويب قيد الإعداد." : "Web search is being prepared.")}>◎ <span>{ar ? "بحث الويب" : "Web search"}</span></button><button type="button" onClick={() => setError(ar ? "البحث العميق قيد الإعداد." : "Deep research is being prepared.")}>⌕ <span>{ar ? "بحث عميق" : "Research"}</span></button><button type="button" onClick={() => setError(ar ? "ربط التطبيقات قيد الإعداد." : "App connections are being prepared.")}>⌘ <span>{ar ? "ربط التطبيقات" : "Connect apps"}</span></button></div><button className="send" type="submit" disabled={!draft.trim() || busy}>{busy ? "…" : "↑"}</button></div></form>
+        <form className="composer" onSubmit={submit}><textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={keyDown} placeholder={ar ? "اسأل أي شيء. ما الذي تريد العمل عليه؟" : "Ask anything. What would you like to work on?"} rows={2} /><div className="composer-footer"><div className="composer-tools"><input ref={fileInput} type="file" accept=".txt,.md,.csv,.json,.xml,.log,text/plain,text/markdown,text/csv,application/json,application/xml" hidden onChange={e => void handleAttachment(e.target.files?.[0])} /><button type="button" onClick={() => fileInput.current?.click()}>＋ <span>{ar ? "إرفاق" : "Attach"}</span></button><button type="button" onClick={() => setError(ar ? "البحث على الويب قيد الإعداد." : "Web search is being prepared.")}>◎ <span>{ar ? "بحث الويب" : "Web search"}</span></button><button type="button" onClick={() => setError(ar ? "البحث العميق قيد الإعداد." : "Deep research is being prepared.")}>⌕ <span>{ar ? "بحث عميق" : "Research"}</span></button><button type="button" onClick={() => setError(ar ? "ربط التطبيقات قيد الإعداد." : "App connections are being prepared.")}>⌘ <span>{ar ? "ربط التطبيقات" : "Connect apps"}</span></button></div><button className="send" type="submit" disabled={!draft.trim() || busy}>{busy ? "…" : "↑"}</button></div></form>
         {error && <div className="error-note" role="status">{error}<button onClick={() => setError("")}>×</button></div>}
-        <div className="disclaimer">{ar ? "قد يخطئ ONE AI. تحقق من المعلومات المهمة قبل اتخاذ أي إجراء." : "ONE AI can make mistakes. Verify important information before acting."}</div>
+        <div className="disclaimer">{attachedName ? (ar ? "ملف مرفق: " : "Attached: ") + attachedName + " · " : ""}{ar ? "قد يخطئ ONE AI. تحقق من المعلومات المهمة قبل اتخاذ أي إجراء." : "ONE AI can make mistakes. Verify important information before acting."}</div>
         <div className="footer-stats"><span>✳ {ar ? "مساحة عمل آمنة" : "Secure workspace"}</span><span>•</span><span>{ar ? "صُنع لكل فكرة" : "Built for every idea"}</span><span className="version">ONE AI · 1.0</span></div>
       </div>
     </section>
