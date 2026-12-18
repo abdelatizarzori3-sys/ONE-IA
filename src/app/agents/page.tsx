@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { authClient } from "@/lib/auth/client";
 
 type Agent = { id: string; name: string; description: string; instructions: string; model: string };
 
@@ -23,7 +24,13 @@ export default function AgentsPage() {
   }
 
   useEffect(() => {
-    refresh().catch(e => setError(e instanceof Error ? e.message : "Could not load agents.")).finally(() => setLoading(false));
+    authClient.getSession().then(({ data, error: sessionError }) => {
+      if (sessionError || !data?.user) {
+        window.location.replace("/auth/sign-in");
+        return;
+      }
+      return refresh();
+    }).catch(e => setError(e instanceof Error ? e.message : "Could not load agents.")).finally(() => setLoading(false));
   }, []);
 
   function reset() { setName(""); setDescription(""); setInstructions(""); setEditing(null); }
