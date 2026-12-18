@@ -23,25 +23,17 @@ export default function Home() {
   const bottom = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [attachedName, setAttachedName] = useState("");
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [pendingMessage, setPendingMessage] = useState("");
   const ar = language === "AR";
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => { const selected = new URLSearchParams(window.location.search).get("agent"); if (selected) setAgentId(selected); const savedLanguage = window.localStorage.getItem("one-ai-language"); const savedTheme = window.localStorage.getItem("one-ai-theme"); if (savedLanguage === "AR" || savedLanguage === "EN") setLanguage(savedLanguage); if (savedTheme === "light" || savedTheme === "dark") { setTheme(savedTheme); document.documentElement.classList.toggle("light-mode", savedTheme === "light"); } }, []);
-  useEffect(() => {
-    const pendingMessage = window.sessionStorage.getItem("one-ai-pending-message");
-    if (!pendingMessage) return;
-    window.sessionStorage.removeItem("one-ai-pending-message");
-    authClient.getSession().then(({ data, error: sessionError }) => {
-      if (sessionError || !data?.user) {
-        window.sessionStorage.setItem("one-ai-pending-message", pendingMessage);
-        window.location.replace("/auth/sign-in");
-        return;
-      }
-      void send(pendingMessage);
-    }).catch(() => {
-      window.sessionStorage.setItem("one-ai-pending-message", pendingMessage);
-      window.location.replace("/auth/sign-in");
-    });
-  }, []);
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
 
@@ -51,13 +43,15 @@ export default function Home() {
     try {
       const { data: sessionData, error: sessionError } = await authClient.getSession();
       if (sessionError || !sessionData?.user) {
-        window.sessionStorage.setItem("one-ai-pending-message", value);
-        window.location.assign("/auth/sign-in");
+        setPendingMessage(value);
+        setAuthError("");
+        setAuthOpen(true);
         return;
       }
     } catch {
-      window.sessionStorage.setItem("one-ai-pending-message", value);
-      window.location.assign("/auth/sign-in");
+      setPendingMessage(value);
+      setAuthError("");
+      setAuthOpen(true);
       return;
     }
     const next: Message[] = [...messages, { role: "user", content: value }];
@@ -81,6 +75,29 @@ export default function Home() {
       setError(e instanceof Error ? e.message : "Could not connect to ONE AI.");
     } finally { setBusy(false); }
   }
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const result = authMode === "signup"
+        ? await authClient.signUp.email({ name: authName.trim(), email: authEmail.trim(), password: authPassword })
+        : await authClient.signIn.email({ email: authEmail.trim(), password: authPassword });
+      if (result.error) throw new Error(result.error.message || "Authentication failed.");
+      const { data, error: sessionError } = await authClient.getSession();
+      if (sessionError || !data?.user) throw new Error(ar ? "تمت العملية لكن تعذر التحقق من الجلسة. حاول تسجيل الدخول." : "Authentication succeeded but the session could not be verified. Please sign in.");
+      const messageToSend = pendingMessage;
+      setAuthOpen(false);
+      setAuthPassword("");
+      setPendingMessage("");
+      if (messageToSend) await send(messageToSend);
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : (ar ? "تعذر إكمال تسجيل الدخول." : "Could not complete authentication."));
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
   async function handleAttachment(file?: File) {
     if (!file) return;
     const allowed = /\.(txt|md|csv|json|xml|log)$/i.test(file.name);
@@ -206,5 +223,29 @@ export default function Home() {
         <div className="footer-stats"><span>✳ {ar ? "مساحة عمل آمنة" : "Secure workspace"}</span><span>•</span><span>{ar ? "صُنع لكل فكرة" : "Built for every idea"}</span><span className="version">ONE AI · 1.0</span></div>
       </div>
     </section>
+    {authOpen && <div role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !authBusy) setAuthOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 1000, display: "grid", placeItems: "center", padding: 18, background: "rgba(2,6,14,.78)", backdropFilter: "blur(12px)" }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="one-ai-auth-title" dir={ar ? "rtl" : "ltr"} style={{ width: "min(100%,430px)", boxSizing: "border-box", padding: 28, border: "1px solid rgba(112,220,232,.25)", borderRadius: 22, background: "linear-gradient(160deg,rgba(19,31,49,.98),rgba(8,13,23,.99))", boxShadow: "0 25px 90px #000b", color: "#f4f7fb" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ color: "#70dce8", fontWeight: 800, letterSpacing: 1 }}>✳ ONE AI</span>
+          <button type="button" aria-label={ar ? "إغلاق" : "Close"} disabled={authBusy} onClick={() => setAuthOpen(false)} style={{ border: 0, background: "transparent", color: "#aab8cc", fontSize: 24, cursor: "pointer" }}>×</button>
+        </div>
+        <h2 id="one-ai-auth-title" style={{ fontSize: 25, margin: "22px 0 7px" }}>{authMode === "signin" ? (ar ? "مرحباً بعودتك" : "Welcome back") : (ar ? "أنشئ حسابك" : "Create your account")}</h2>
+        <p style={{ color: "#91a1b8", fontSize: 13, margin: "0 0 22px" }}>{ar ? "سجّل الدخول للمتابعة في محادثتك." : "Sign in to continue your conversation."}</p>
+        <form onSubmit={submitAuth} style={{ display: "grid", gap: 12 }}>
+          {authMode === "signup" && <input required autoComplete="name" value={authName} onChange={e => setAuthName(e.target.value)} placeholder={ar ? "الاسم الكامل" : "Full name"} style={authFieldStyle} />}
+          <input required type="email" autoComplete="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder={ar ? "البريد الإلكتروني" : "Email address"} style={authFieldStyle} />
+          <input required type="password" minLength={8} autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={ar ? "كلمة المرور (8 أحرف على الأقل)" : "Password (at least 8 characters)"} style={authFieldStyle} />
+          {authError && <p role="alert" style={{ color: "#ffaaaa", fontSize: 12, lineHeight: 1.5, margin: 0 }}>{authError}</p>}
+          <button disabled={authBusy} type="submit" style={{ ...authButtonStyle, opacity: authBusy ? .6 : 1 }}>{authBusy ? (ar ? "يرجى الانتظار…" : "Please wait…") : authMode === "signin" ? (ar ? "تسجيل الدخول" : "Sign in") : (ar ? "إنشاء الحساب" : "Create account")}</button>
+        </form>
+        <p style={{ color: "#9aa9bd", fontSize: 12, textAlign: "center", margin: "20px 0 0" }}>
+          {authMode === "signin" ? (ar ? "ليس لديك حساب؟ " : "New to ONE AI? ") : (ar ? "لديك حساب بالفعل؟ " : "Already have an account? ")}
+          <button type="button" onClick={() => { setAuthMode(authMode === "signin" ? "signup" : "signin"); setAuthError(""); }} style={{ border: 0, background: "none", color: "#70dce8", cursor: "pointer", font: "inherit" }}>{authMode === "signin" ? (ar ? "إنشاء حساب" : "Create an account") : (ar ? "تسجيل الدخول" : "Sign in")}</button>
+        </p>
+      </section>
+    </div>}
   </main>;
 }
+
+const authFieldStyle = { width: "100%", boxSizing: "border-box" as const, padding: "14px 13px", borderRadius: 10, border: "1px solid rgba(160,190,230,.2)", background: "#0a1320", color: "#f4f7fb", outline: "none", fontSize: 13 };
+const authButtonStyle = { padding: "14px", border: 0, borderRadius: 10, color: "white", fontWeight: 700, cursor: "pointer", background: "linear-gradient(120deg,#32cbd6,#596eea)" };
