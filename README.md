@@ -2,42 +2,53 @@
 
 **Your world, in one assistant.**
 
-ONE AI is a web-based AI assistant project intended to bring chat, research, writing, planning, and project workflows into one workspace.
+ONE AI is a multilingual AI workspace built with Next.js, Neon Managed Auth, and Neon Postgres.
 
-## Current deployment
+## Development branch
 
-- Production project: `one-ai` on Vercel
-- Production URL: https://one-ai-seven.vercel.app
-- Framework: Next.js 15
-- UI runtime: React 19
-- Database service: Neon Postgres
-- AI provider integration: Vercel AI Gateway
+All work in this milestone is isolated on `rebuild/one-ai-v1`. Production aliases are not changed automatically.
 
-## Repository status
+## Implemented in this branch
 
-This repository is the designated source-control home for ONE AI.
+- Responsive dark workspace UI with English / Arabic direction toggle.
+- Email/password sign-up and sign-in using Neon Managed Auth.
+- Account page with session check and sign-out.
+- Authenticated chat API with bounded input validation and safe provider error handling.
+- User-owned conversation history with loading, search, rename, and deletion.
+- Personal AI agent CRUD: create, edit, delete, list, and select an agent for a chat.
+- Text-file attachments in the chat composer (TXT, MD, CSV, JSON, XML, LOG; 10 KB file limit; content is included in the submitted message).
+- Postgres ownership checks on conversations and agents.
+- Neon database indexes for user-scoped conversation and agent lists.
+- Next.js 16.5.3 security patch line.
 
-The production deployment's source tree has been identified. The source-file retrieval endpoint returned incomplete content for several larger files during recovery, so the application source has **not** been imported yet. No reconstructed or placeholder application code is being presented as the original source.
+## Environment variables
 
-## Recovery and integration principles
+Configured in Vercel for Preview and Production:
 
-1. Preserve existing application behavior.
-2. Recover and verify complete source files before importing them.
-3. Keep production deployment and database unchanged during source recovery.
-4. Validate the project with a clean dependency install and production build before connecting automatic deployments.
-5. Never commit API keys, database URLs, tokens, or other secrets.
-
-## Configuration
-
-Set credentials only in the deployment platform's encrypted environment-variable settings. Do not commit secret values to this repository.
-
-Expected integration variable names currently identified:
-
-- `AI_GATEWAY_API_KEY`
 - `DATABASE_URL`
+- `NEON_AUTH_BASE_URL`
+- `NEON_AUTH_COOKIE_SECRET`
+- `GROQ_API_KEY` (the current value has been rejected by Groq with HTTP 401; replace it in Vercel before chat responses can work)
 
-Additional variables should be documented only after confirming their use in the recovered source.
+Never commit secret values to this repository.
 
-## Next milestone
+## Current limitations / not yet verified
 
-Complete source recovery from the existing Vercel deployment, verify the files, import the application, run build checks, then connect this repository to the existing Vercel project without creating a replacement project.
+- A real sign-up / sign-in / sign-out browser session test is still required.
+- Chat responses depend on a valid Groq API key; the current configured key is invalid.
+- Web search, deep research, binary/PDF/Office/image uploads, external app connections, billing, subscription management, and admin console are not implemented yet.
+- Personal agent management is implemented; agent execution depends on the chat provider being available.
+- No Android application/package is included in this repository.
+
+## Database
+
+The Neon `oneai` database contains `conversations`, `messages`, and `agents`. Each conversation and agent is queried with the authenticated user's ID; no public history endpoint is intended.
+
+## Local development
+
+```bash
+npm install
+npm run dev
+```
+
+Required local environment values must be configured in `.env.local`. Do not commit that file.
