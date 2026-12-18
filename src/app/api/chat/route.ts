@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const providerMessage = typeof data?.error?.message === "string" ? data.error.message : "";
+      const providerMessageLower = providerMessage.toLowerCase();
       console.error("Kimi API rejected chat request", {
         status: response.status,
         message: providerMessage.slice(0, 240),
@@ -61,8 +62,16 @@ export async function POST(request: NextRequest) {
       if (response.status === 401 || response.status === 403) {
         return NextResponse.json({ error: "رفضت Kimi المفتاح أو صلاحية الحساب. تحقق من مفتاح KIMI_API_KEY وحالة الحساب." }, { status: 502 });
       }
-      if (response.status === 402) {
-        return NextResponse.json({ error: "رصيد حساب Kimi غير كافٍ أو يلزم تفعيل الفوترة." }, { status: 503 });
+      if (
+        response.status === 402 ||
+        (response.status === 429 &&
+          (providerMessageLower.includes("insufficient balance") ||
+           providerMessageLower.includes("account") && providerMessageLower.includes("suspended") ||
+           providerMessageLower.includes("recharge")))
+      ) {
+        return NextResponse.json({
+          error: "حساب Moonshot/Kimi موقوف مؤقتاً بسبب عدم كفاية الرصيد. أضف رصيداً أو فعّل الفوترة من لوحة Moonshot، ثم أعد المحاولة."
+        }, { status: 402 });
       }
       if (response.status === 429) {
         return NextResponse.json({ error: "طلبات Kimi كثيرة حالياً. انتظر قليلاً ثم أعد المحاولة." }, { status: 429 });
