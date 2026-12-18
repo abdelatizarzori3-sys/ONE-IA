@@ -7,7 +7,9 @@ type Conversation = { id: string; title: string; updated_at: string };
 const prompts = ["Research a topic in depth", "Write a professional email", "Build and debug code", "Plan my next project"];
 
 export default function Home() {
-  const [messages, setMessages] = useState<Message[]>([]);\n  const [conversationId, setConversationId] = useState<string | null>(null);\n  const [history, setHistory] = useState<Conversation[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [history, setHistory] = useState<Conversation[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -27,7 +29,8 @@ export default function Home() {
       const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not connect to ONE AI.");
-      setConversationId(data.conversationId ?? conversationId);\n      setMessages([...next, { role: "assistant", content: data.answer }]);
+      setConversationId(data.conversationId ?? conversationId);
+      setMessages([...next, { role: "assistant", content: data.answer }]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not connect to ONE AI.");
     } finally { setBusy(false); }
