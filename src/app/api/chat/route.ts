@@ -21,15 +21,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "صيغة الرسائل غير صالحة أو أطول من الحد المسموح." }, { status: 400 });
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {
       return NextResponse.json({
-        error: "مفتاح OpenAI غير مضاف. أضف OPENAI_API_KEY في إعدادات Vercel."
+        error: "مفتاح Groq غير مضاف. أضف GROQ_API_KEY في إعدادات Vercel."
       }, { status: 503 });
     }
 
-    const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const model = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -44,7 +44,8 @@ export async function POST(request: NextRequest) {
           },
           ...safeMessages
         ],
-        temperature: 0.7
+        temperature: 0.7,
+        max_completion_tokens: 2048
       }),
       signal: AbortSignal.timeout(50000)
     });
@@ -52,29 +53,29 @@ export async function POST(request: NextRequest) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const providerMessage = typeof data?.error?.message === "string" ? data.error.message : "";
-      console.error("OpenAI API rejected chat request", {
+      console.error("Groq API rejected chat request", {
         status: response.status,
         message: providerMessage.slice(0, 240),
         model
       });
 
       if (response.status === 401 || response.status === 403) {
-        return NextResponse.json({ error: "رفض OpenAI مفتاح API أو صلاحيات المشروع. تحقق من OPENAI_API_KEY." }, { status: 502 });
+        return NextResponse.json({ error: "رفض Groq مفتاح API أو صلاحياته. تحقق من GROQ_API_KEY." }, { status: 502 });
       }
       if (response.status === 429) {
-        return NextResponse.json({ error: "وصلت إلى حد الاستخدام أو الرصيد في OpenAI API. تحقق من Limits وBilling في منصة OpenAI." }, { status: 429 });
+        return NextResponse.json({ error: "وصلت إلى حد الطلبات أو الاستخدام في Groq. حاول لاحقاً أو تحقق من حدود حسابك." }, { status: 429 });
       }
-      return NextResponse.json({ error: "تعذر على OpenAI معالجة الطلب حالياً." }, { status: 502 });
+      return NextResponse.json({ error: "تعذر على Groq معالجة الطلب حالياً." }, { status: 502 });
     }
 
     const answer = data?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) {
-      return NextResponse.json({ error: "وصل رد غير مكتمل من OpenAI." }, { status: 502 });
+      return NextResponse.json({ error: "وصل رد غير مكتمل من Groq." }, { status: 502 });
     }
 
     return NextResponse.json({ answer, conversationId: body.conversationId ?? null });
   } catch (error) {
-    console.error("OpenAI chat route error:", error instanceof Error ? error.message : "unknown");
+    console.error("Groq chat route error:", error instanceof Error ? error.message : "unknown");
     return NextResponse.json({ error: "حدث خطأ أثناء معالجة الطلب. حاول مرة أخرى." }, { status: 500 });
   }
 }
