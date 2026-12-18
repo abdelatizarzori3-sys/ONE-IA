@@ -23,25 +23,17 @@ export default function Home() {
   const bottom = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [attachedName, setAttachedName] = useState("");
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
+  const [authName, setAuthName] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [pendingMessage, setPendingMessage] = useState("");
   const ar = language === "AR";
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => { const selected = new URLSearchParams(window.location.search).get("agent"); if (selected) setAgentId(selected); const savedLanguage = window.localStorage.getItem("one-ai-language"); const savedTheme = window.localStorage.getItem("one-ai-theme"); if (savedLanguage === "AR" || savedLanguage === "EN") setLanguage(savedLanguage); if (savedTheme === "light" || savedTheme === "dark") { setTheme(savedTheme); document.documentElement.classList.toggle("light-mode", savedTheme === "light"); } }, []);
-  useEffect(() => {
-    const pendingMessage = window.sessionStorage.getItem("one-ai-pending-message");
-    if (!pendingMessage) return;
-    window.sessionStorage.removeItem("one-ai-pending-message");
-    authClient.getSession().then(({ data, error: sessionError }) => {
-      if (sessionError || !data?.user) {
-        window.sessionStorage.setItem("one-ai-pending-message", pendingMessage);
-        window.location.replace("/auth/sign-in");
-        return;
-      }
-      void send(pendingMessage);
-    }).catch(() => {
-      window.sessionStorage.setItem("one-ai-pending-message", pendingMessage);
-      window.location.replace("/auth/sign-in");
-    });
-  }, []);
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
 
@@ -51,27 +43,61 @@ export default function Home() {
     try {
       const { data: sessionData, error: sessionError } = await authClient.getSession();
       if (sessionError || !sessionData?.user) {
-        window.sessionStorage.setItem("one-ai-pending-message", value);
-        window.location.assign("/auth/sign-in");
+        setPendingMessage(value);
+        setAuthError("");
+        setAuthOpen(true);
         return;
       }
     } catch {
-      window.sessionStorage.setItem("one-ai-pending-message", value);
-      window.location.assign("/auth/sign-in");
+      setPendingMessage(value);
+      setAuthError("");
+      setAuthOpen(true);
       return;
     }
     const next: Message[] = [...messages, { role: "user", content: value }];
     setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
       const response = await fetch("/api/chat", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId, agentId }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not connect to ONE AI.");
+      const responseText = await response.text();
+      let data: { error?: string; answer?: string; conversationId?: string };
+      try {
+        data = JSON.parse(responseText);
+      } catch {
+        throw new Error(response.ok
+          ? "أعاد الخادم استجابة غير مفهومة. حاول مرة أخرى."
+          : `تعذر الاتصال بالخادم (HTTP ${response.status}).`);
+      }
+      if (!response.ok) throw new Error(data.error || `تعذر الاتصال بـ ONE AI (HTTP ${response.status}).`);
+      if (typeof data.answer !== "string" || !data.answer.trim()) throw new Error("لم يصل رد صالح من ONE AI.");
       setConversationId(data.conversationId ?? conversationId);
       setMessages([...next, { role: "assistant", content: data.answer }]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not connect to ONE AI.");
     } finally { setBusy(false); }
   }
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const result = authMode === "signup"
+        ? await authClient.signUp.email({ name: authName.trim(), email: authEmail.trim(), password: authPassword })
+        : await authClient.signIn.email({ email: authEmail.trim(), password: authPassword });
+      if (result.error) throw new Error(result.error.message || "Authentication failed.");
+      const { data, error: sessionError } = await authClient.getSession();
+      if (sessionError || !data?.user) throw new Error(ar ? "تمت العملية لكن تعذر التحقق من الجلسة. حاول تسجيل الدخول." : "Authentication succeeded but the session could not be verified. Please sign in.");
+      const messageToSend = pendingMessage;
+      setAuthOpen(false);
+      setAuthPassword("");
+      setPendingMessage("");
+      if (messageToSend) await send(messageToSend);
+    } catch (cause) {
+      setAuthError(cause instanceof Error ? cause.message : (ar ? "تعذر إكمال تسجيل الدخول." : "Could not complete authentication."));
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
   async function handleAttachment(file?: File) {
     if (!file) return;
     const allowed = /\.(txt|md|csv|json|xml|log)$/i.test(file.name);
@@ -169,20 +195,20 @@ export default function Home() {
   function keyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
   }
-  const nav = ["Home", "Chat", "Explore", "AI Agents", "Workspace", "History"];
+  const nav = ["Home", "Chat", "Explore", "AI Agents", "Workspace", "History", "Memory"];
   return <main className="shell" dir={ar ? "rtl" : "ltr"}>
     <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
       <div className="brand"><span className="brand-mark">✳</span><span>ONE <b>AI</b><small>YOUR WORLD, ONE ASSISTANT</small></span></div>
       <div className="workspace"><span className="avatar">A</span><span>{ar ? "مساحة العمل الشخصية" : "Personal workspace"}<small>{ar ? "الخطة المجانية" : "Free plan"}</small></span><span className="dots">···</span></div>
       <div className="nav-label">{ar ? "مساحة العمل" : "WORKSPACE"}</div>
-      {nav.map((item, i) => <button key={item} onClick={() => { setActive(item); setMobileNav(false); if (item === "History") void loadHistory().catch(e => setError(e instanceof Error ? e.message : "Could not load history.")); if (item === "AI Agents") window.location.href = "/agents"; if (item === "Home") newChat(); }} className={`nav-item ${active === item ? "selected" : ""}`}><span>{["⌂","◌","⌕","✧","▤","◷"][i]}</span>{ar ? ["الرئيسية","المحادثة","استكشف","الوكلاء الذكيون","مساحة العمل","السجل"][i] : item}</button>)}
+      {nav.map((item, i) => <button key={item} onClick={() => { setActive(item); setMobileNav(false); if (item === "History") void loadHistory().catch(e => setError(e instanceof Error ? e.message : "Could not load history.")); if (item === "AI Agents") window.location.href = "/agents"; if (item === "Explore") window.location.href = "/explore"; if (item === "Memory") window.location.href = "/memory"; if (item === "Home") newChat(); }} className={`nav-item ${active === item ? "selected" : ""}`}><span aria-hidden="true">{["⌂","◌","⌕","✧","▤","◷","✦"][i]}</span>{ar ? ["الرئيسية","المحادثة","استكشف","الوكلاء الذكيون","مساحة العمل","السجل","الذاكرة"][i] : item}</button>)}
       <div className="side-bottom"><button className={`nav-item ${active === "Settings" ? "selected" : ""}`} onClick={() => { setActive("Settings"); setMobileNav(false); }}><span>⚙</span>{ar ? "الإعدادات" : "Settings"}</button>
         <div className="upgrade"><div className="glow-dot">✦</div><b>{ar ? "اكتشف المزيد مع Pro" : "Unlock more with Pro"}</b><p>{ar ? "ذكاء أكبر. إمكانيات أكثر." : "More intelligence. More possibilities."}</p><button onClick={() => setError(ar ? "الخطط ستكون متاحة قريباً." : "Plans will be available soon.")}>{ar ? "استكشف الخطط ↗" : "Explore plans ↗"}</button></div>
         <div className="profile"><span className="avatar">A</span><span>{ar ? "حسابي" : "My account"}<small>{ar ? "الخطة الشخصية" : "Personal plan"}</small></span><span className="dots">···</span></div>
       </div>
     </aside>
     <section className="main">
-      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)}>☰</button><div className="crumb">{ar ? "مساحة العمل" : "Workspace"} <span>/</span> {active}</div><div className="top-actions"><button className="icon-btn" onClick={newChat}>{ar ? "محادثة جديدة" : "New chat"}</button><a className="icon-btn" href="/agents">{ar ? "وكلائي" : "My agents"}</a><button className="icon-btn" onClick={() => changeLanguage(ar ? "EN" : "AR")}>{ar ? "English" : "عربي"}</button><button className="icon-btn" onClick={toggleTheme} aria-label={ar ? "تغيير المظهر" : "Toggle theme"}>{theme === "dark" ? "☀" : "☾"}</button><a className="icon-btn" href="/account">{ar ? "حسابي" : "Account"}</a><button className="avatar" onClick={() => { window.location.href = "/account"; }}>A</button></div></header>
+      <header className="topbar"><button type="button" className="mobile-menu" aria-label={ar ? "فتح القائمة" : "Open navigation"} aria-expanded={mobileNav} onClick={() => setMobileNav(!mobileNav)}><span aria-hidden="true">☰</span></button><div className="crumb">{ar ? "مساحة العمل" : "Workspace"} <span>/</span> {active}</div><div className="top-actions"><button className="icon-btn" onClick={newChat}>{ar ? "محادثة جديدة" : "New chat"}</button><a className="icon-btn" href="/agents">{ar ? "وكلائي" : "My agents"}</a><button className="icon-btn" onClick={() => changeLanguage(ar ? "EN" : "AR")}>{ar ? "English" : "عربي"}</button><button className="icon-btn" onClick={toggleTheme} aria-label={ar ? "تغيير المظهر" : "Toggle theme"}>{theme === "dark" ? "☀" : "☾"}</button><a className="icon-btn" href="/account">{ar ? "حسابي" : "Account"}</a><button className="avatar" onClick={() => { window.location.href = "/account"; }}>A</button></div></header>
       <div className={`content ${messages.length ? "chat-content" : ""}`}>
         {active === "Settings" ? <div className="conversation"><div className="eyebrow"><span className="live-dot"></span>{ar ? "تفضيلاتك" : "YOUR PREFERENCES"}</div><h1 style={{ fontSize: 30, margin: "18px 0 8px" }}>{ar ? "الإعدادات" : "Settings"}</h1><p className="subtitle">{ar ? "خصص تجربة ONE AI على هذا الجهاز." : "Customize your ONE AI experience on this device."}</p><section style={{ maxWidth: 620, display: "grid", gap: 14, marginTop: 28 }}><div className="suggestion" style={{ cursor: "default" }}><span className="suggest-icon">文</span><span style={{ flex: 1 }}><b>{ar ? "لغة الواجهة" : "Interface language"}</b><small style={{ display: "block", opacity: .7, marginTop: 5 }}>{ar ? "اختر لغة العرض" : "Choose your display language"}</small></span><button className="icon-btn" onClick={() => changeLanguage(ar ? "EN" : "AR")}>{ar ? "English" : "العربية"}</button></div><div className="suggestion" style={{ cursor: "default" }}><span className="suggest-icon">◐</span><span style={{ flex: 1 }}><b>{ar ? "المظهر" : "Appearance"}</b><small style={{ display: "block", opacity: .7, marginTop: 5 }}>{ar ? "الوضع الحالي" : "Current theme"}</small></span><button className="icon-btn" onClick={toggleTheme}>{theme === "dark" ? (ar ? "داكن" : "Dark") : (ar ? "فاتح" : "Light")}</button></div><p className="disclaimer">{ar ? "تُحفظ هذه التفضيلات محلياً على هذا الجهاز، ولا تغيّر بيانات حسابك." : "These preferences are saved locally on this device and do not change your account data."}</p></section></div> : active === "History" ? <div className="conversation"><div className="eyebrow"><span className="live-dot"></span>{ar ? "سجل المحادثات" : "CHAT HISTORY"}</div><h2 style={{ fontSize: 25, margin: "18px 0" }}>{ar ? "محادثاتك المحفوظة" : "Your saved conversations"}</h2><input value={historyQuery} onChange={e => setHistoryQuery(e.target.value)} placeholder={ar ? "ابحث في محادثاتك..." : "Search your conversations..."} aria-label={ar ? "البحث في المحادثات" : "Search conversations"} style={{ width: "100%", maxWidth: 560, boxSizing: "border-box", marginBottom: 18, padding: "12px 14px", borderRadius: 12, border: "1px solid rgba(160,190,230,.18)", background: "rgba(13,20,32,.65)", color: "inherit", outline: "none" }} />{history.length === 0 ? <p className="subtitle">{ar ? "لا توجد محادثات محفوظة بعد." : "No saved conversations yet."}</p> : history.filter(item => item.title.toLocaleLowerCase().includes(historyQuery.trim().toLocaleLowerCase())).length === 0 ? <p className="subtitle">{ar ? "لا توجد محادثات تطابق البحث." : "No conversations match your search."}</p> : history.filter(item => item.title.toLocaleLowerCase().includes(historyQuery.trim().toLocaleLowerCase())).map(item => <div key={item.id} className="suggestion" style={{ width: "100%", marginBottom: 9, justifyContent: "flex-start" }}><button onClick={() => void openConversation(item.id).catch(e => setError(e instanceof Error ? e.message : "Could not open conversation."))} style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 12, border: 0, background: "transparent", color: "inherit", textAlign: "start", cursor: "pointer" }}><span className="suggest-icon">◷</span><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.title}</span><b>↗</b></button><button type="button" aria-label={ar ? "إعادة تسمية المحادثة" : "Rename conversation"} title={ar ? "إعادة تسمية" : "Rename"} onClick={() => void renameConversation(item.id, item.title)} style={{ border: 0, background: "transparent", color: "#70dce8", cursor: "pointer", padding: "8px 10px" }}>✎</button><button type="button" aria-label={ar ? "حذف المحادثة" : "Delete conversation"} title={ar ? "حذف المحادثة" : "Delete conversation"} onClick={() => void deleteConversation(item.id)} style={{ border: 0, background: "transparent", color: "#e58b96", cursor: "pointer", padding: "8px 10px" }}>×</button></div>)}</div> : messages.length === 0 ? <>
           <div className="eyebrow"><span className="live-dot"></span>{ar ? "مساحة عملك الذكية" : "YOUR INTELLIGENT WORKSPACE"}</div>
@@ -191,11 +217,35 @@ export default function Home() {
           <div className="orb-wrap"><div className="orb"><div className="orb-core"></div></div><div className="orb-caption">ONE AI <span>•</span> {ar ? "جاهز عندما تكون مستعداً" : "READY WHEN YOU ARE"}</div></div>
           <div className="suggestions">{prompts.map((p, i) => <button key={p} className="suggestion" onClick={() => void send(ar ? ["ابحث بعمق في موضوع","اكتب بريداً إلكترونياً احترافياً","ساعدني في بناء وتصحيح الكود","خطط لمشروعي القادم"][i] : p)}><span className="suggest-icon">{["⌕","✎","⌘","✧"][i]}</span><span>{ar ? ["ابحث بعمق في موضوع","اكتب بريداً احترافياً","أنشئ وصحح الكود","خطط لمشروعك القادم"][i] : p}</span><b>↗</b></button>)}</div>
         </> : <div className="conversation"><div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><div className="eyebrow"><span className="live-dot"></span>ONE AI · CHAT</div><div style={{ display: "flex", gap: 8 }}><button type="button" className="icon-btn" onClick={() => void copyConversation()}>{ar ? "نسخ المحادثة" : "Copy chat"}</button><button type="button" className="icon-btn" onClick={exportConversation}>{ar ? "تصدير TXT" : "Export TXT"}</button></div></div>{messages.map((m,i) => <article key={i} className={`message ${m.role}`}><div className="message-avatar">{m.role === "user" ? "A" : "✳"}</div><div><div className="message-role">{m.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}</div><div className="message-text">{m.content}</div></div></article>)}{busy && <div className="thinking"><span></span><span></span><span></span>{ar ? "يفكر ONE AI..." : "ONE AI is thinking..."}</div>}<div ref={bottom}/></div>}
-        <form className="composer" onSubmit={submit}><textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={keyDown} placeholder={ar ? "اسأل أي شيء. ما الذي تريد العمل عليه؟" : "Ask anything. What would you like to work on?"} rows={2} /><div className="composer-footer"><div className="composer-tools"><input ref={fileInput} type="file" accept=".txt,.md,.csv,.json,.xml,.log,text/plain,text/markdown,text/csv,application/json,application/xml" hidden onChange={e => void handleAttachment(e.target.files?.[0])} /><button type="button" onClick={() => fileInput.current?.click()}>＋ <span>{ar ? "إرفاق" : "Attach"}</span></button><button type="button" onClick={() => setError(ar ? "البحث على الويب قيد الإعداد." : "Web search is being prepared.")}>◎ <span>{ar ? "بحث الويب" : "Web search"}</span></button><button type="button" onClick={() => setError(ar ? "البحث العميق قيد الإعداد." : "Deep research is being prepared.")}>⌕ <span>{ar ? "بحث عميق" : "Research"}</span></button><button type="button" onClick={() => setError(ar ? "ربط التطبيقات قيد الإعداد." : "App connections are being prepared.")}>⌘ <span>{ar ? "ربط التطبيقات" : "Connect apps"}</span></button></div><button className="send" type="submit" disabled={!draft.trim() || busy}>{busy ? "…" : "↑"}</button></div></form>
-        {error && <div className="error-note" role="status">{error}<button onClick={() => setError("")}>×</button></div>}
+        <form className="composer" onSubmit={submit}><textarea aria-label={ar ? "اكتب رسالتك إلى ONE AI" : "Write your message to ONE AI"} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={keyDown} placeholder={ar ? "اسأل أي شيء. ما الذي تريد العمل عليه؟" : "Ask anything. What would you like to work on?"} rows={2} /><div className="composer-footer"><div className="composer-tools"><input ref={fileInput} type="file" accept=".txt,.md,.csv,.json,.xml,.log,text/plain,text/markdown,text/csv,application/json,application/xml" hidden onChange={e => void handleAttachment(e.target.files?.[0])} /><button type="button" aria-label={ar ? "إرفاق ملف نصي" : "Attach a text file"} title={ar ? "إرفاق ملف" : "Attach file"} onClick={() => fileInput.current?.click()}><span aria-hidden="true">＋</span> <span>{ar ? "إرفاق" : "Attach"}</span></button><button type="button" aria-label={ar ? "البحث على الويب" : "Web search"} title={ar ? "البحث على الويب" : "Web search"} onClick={() => { const query = draft.trim(); if (!query) { setError(ar ? "اكتب موضوع البحث أولاً." : "Enter a search topic first."); return; } window.location.href = `/search?q=${encodeURIComponent(query)}`; }}><span aria-hidden="true">◎</span> <span>{ar ? "بحث الويب" : "Web search"}</span></button><button type="button" aria-label={ar ? "البحث العميق" : "Deep research"} title={ar ? "البحث العميق" : "Deep research"} onClick={() => { const query = draft.trim(); if (!query) { setError(ar ? "اكتب موضوع البحث أولاً." : "Enter a research topic first."); return; } window.location.href = `/research?q=${encodeURIComponent(query)}`; }}><span aria-hidden="true">⌕</span> <span>{ar ? "بحث عميق" : "Research"}</span></button><button type="button" aria-label={ar ? "ربط التطبيقات" : "Connect apps"} title={ar ? "ربط التطبيقات" : "Connect apps"} onClick={() => setError(ar ? "ربط التطبيقات قيد الإعداد." : "App connections are being prepared.")}><span aria-hidden="true">⌘</span> <span>{ar ? "ربط التطبيقات" : "Connect apps"}</span></button></div><button className="send" type="submit" aria-label={ar ? "إرسال الرسالة" : "Send message"} title={ar ? "إرسال" : "Send"} disabled={!draft.trim() || busy}>{busy ? "…" : "↑"}</button></div></form>
+        {error && <div className="error-note" role="status">{error}<button type="button" aria-label={ar ? "إغلاق التنبيه" : "Dismiss alert"} onClick={() => setError("")}>×</button></div>}
         <div className="disclaimer">{attachedName ? (ar ? "ملف مرفق: " : "Attached: ") + attachedName + " · " : ""}{ar ? "قد يخطئ ONE AI. تحقق من المعلومات المهمة قبل اتخاذ أي إجراء." : "ONE AI can make mistakes. Verify important information before acting."}</div>
         <div className="footer-stats"><span>✳ {ar ? "مساحة عمل آمنة" : "Secure workspace"}</span><span>•</span><span>{ar ? "صُنع لكل فكرة" : "Built for every idea"}</span><span className="version">ONE AI · 1.0</span></div>
       </div>
     </section>
+    {authOpen && <div role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !authBusy) setAuthOpen(false); }} style={{ position: "fixed", inset: 0, zIndex: 1000, display: "grid", placeItems: "center", padding: 18, background: "rgba(2,6,14,.78)", backdropFilter: "blur(12px)" }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="one-ai-auth-title" dir={ar ? "rtl" : "ltr"} style={{ width: "min(100%,430px)", boxSizing: "border-box", padding: 28, border: "1px solid rgba(112,220,232,.25)", borderRadius: 22, background: "linear-gradient(160deg,rgba(19,31,49,.98),rgba(8,13,23,.99))", boxShadow: "0 25px 90px #000b", color: "#f4f7fb" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ color: "#70dce8", fontWeight: 800, letterSpacing: 1 }}>✳ ONE AI</span>
+          <button type="button" aria-label={ar ? "إغلاق" : "Close"} disabled={authBusy} onClick={() => setAuthOpen(false)} style={{ border: 0, background: "transparent", color: "#aab8cc", fontSize: 24, cursor: "pointer" }}>×</button>
+        </div>
+        <h2 id="one-ai-auth-title" style={{ fontSize: 25, margin: "22px 0 7px" }}>{authMode === "signin" ? (ar ? "مرحباً بعودتك" : "Welcome back") : (ar ? "أنشئ حسابك" : "Create your account")}</h2>
+        <p style={{ color: "#91a1b8", fontSize: 13, margin: "0 0 22px" }}>{ar ? "سجّل الدخول للمتابعة في محادثتك." : "Sign in to continue your conversation."}</p>
+        <form onSubmit={submitAuth} style={{ display: "grid", gap: 12 }}>
+          {authMode === "signup" && <input required aria-label={ar ? "الاسم الكامل" : "Full name"} autoComplete="name" value={authName} onChange={e => setAuthName(e.target.value)} placeholder={ar ? "الاسم الكامل" : "Full name"} style={authFieldStyle} />}
+          <input required type="email" aria-label={ar ? "البريد الإلكتروني" : "Email address"} autoComplete="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder={ar ? "البريد الإلكتروني" : "Email address"} style={authFieldStyle} />
+          <input required type="password" aria-label={ar ? "كلمة المرور" : "Password"} minLength={8} autoComplete={authMode === "signin" ? "current-password" : "new-password"} value={authPassword} onChange={e => setAuthPassword(e.target.value)} placeholder={ar ? "كلمة المرور (8 أحرف على الأقل)" : "Password (at least 8 characters)"} style={authFieldStyle} />
+          {authError && <p role="alert" style={{ color: "#ffaaaa", fontSize: 12, lineHeight: 1.5, margin: 0 }}>{authError}</p>}
+          <button disabled={authBusy} type="submit" style={{ ...authButtonStyle, opacity: authBusy ? .6 : 1 }}>{authBusy ? (ar ? "يرجى الانتظار…" : "Please wait…") : authMode === "signin" ? (ar ? "تسجيل الدخول" : "Sign in") : (ar ? "إنشاء الحساب" : "Create account")}</button>
+        </form>
+        <p style={{ color: "#9aa9bd", fontSize: 12, textAlign: "center", margin: "20px 0 0" }}>
+          {authMode === "signin" ? (ar ? "ليس لديك حساب؟ " : "New to ONE AI? ") : (ar ? "لديك حساب بالفعل؟ " : "Already have an account? ")}
+          <button type="button" onClick={() => { setAuthMode(authMode === "signin" ? "signup" : "signin"); setAuthError(""); }} style={{ border: 0, background: "none", color: "#70dce8", cursor: "pointer", font: "inherit" }}>{authMode === "signin" ? (ar ? "إنشاء حساب" : "Create an account") : (ar ? "تسجيل الدخول" : "Sign in")}</button>
+        </p>
+      </section>
+    </div>}
   </main>;
 }
+
+const authFieldStyle = { width: "100%", boxSizing: "border-box" as const, padding: "14px 13px", borderRadius: 10, border: "1px solid rgba(160,190,230,.2)", background: "#0a1320", color: "#f4f7fb", outline: "none", fontSize: 13 };
+const authButtonStyle = { padding: "14px", border: 0, borderRadius: 10, color: "white", fontWeight: 700, cursor: "pointer", background: "linear-gradient(120deg,#32cbd6,#596eea)" };

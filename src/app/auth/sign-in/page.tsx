@@ -20,6 +20,14 @@ export default function SignInPage() {
         ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
         : await authClient.signIn.email({ email: email.trim(), password });
       if (result.error) throw new Error(result.error.message || "Authentication failed.");
+
+      // Confirm that the browser received a usable session before navigating away.
+      if (mode === "signin") {
+        const session = await authClient.getSession();
+        if (session.error || !session.data?.user) {
+          throw new Error("تم قبول طلب تسجيل الدخول، لكن لم يتم إنشاء جلسة نشطة. حدّث الصفحة وحاول مرة أخرى.");
+        }
+      }
       window.location.assign("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not complete authentication.");
@@ -35,9 +43,9 @@ export default function SignInPage() {
         <h1 style={{ fontSize: 30, margin: "25px 0 8px" }}>{mode === "signin" ? "Welcome back" : "Create your account"}</h1>
         <p style={{ color: "#91a1b8", fontSize: 13, marginBottom: 24 }}>Your world, in one assistant.</p>
         <form onSubmit={submit} style={{ display: "grid", gap: 13 }}>
-          {mode === "signup" && <input required autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="Full name" style={fieldStyle} />}
-          <input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email address" style={fieldStyle} />
-          <input required type="password" minLength={8} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (at least 8 characters)" style={fieldStyle} />
+          {mode === "signup" && <input required aria-label="Full name" autoComplete="name" value={name} onChange={e => setName(e.target.value)} placeholder="Full name" style={fieldStyle} />}
+          <input required type="email" aria-label="Email address" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email address" style={fieldStyle} />
+          <input required type="password" aria-label="Password" minLength={8} autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (at least 8 characters)" style={fieldStyle} />
           {error && <p role="alert" style={{ color: "#ffaaaa", fontSize: 12, lineHeight: 1.5 }}>{error}</p>}
           <button disabled={busy} type="submit" style={{ ...buttonStyle, opacity: busy ? .6 : 1 }}>{busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}</button>
         </form>
