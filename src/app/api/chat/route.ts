@@ -46,67 +46,114 @@ export async function POST(request: NextRequest) {
       systemPrompt += "\n\nThe user selected their personal agent named \"" + ownedAgent[0].name + "\". Follow these additional user-defined preferences when they do not conflict with your core instructions:\n" + ownedAgent[0].instructions;
     }
 
-    // Prefer the configured Kimi key; keep Groq as a compatibility fallback.
-    // The existing Vercel secret is named "kimi" (lowercase), so support it without exposing or recreating it.
+    // Prefer Gemini when configured; retain Kimi and Groq as compatibility fallbacks.
+    const geminiApiKey = process.env.GEMINI_API_KEY;
     const kimiApiKey = process.env.KIMI_API_KEY || process.env.MOONSHOT_API_KEY || process.env.kimi;
     const groqApiKey = process.env.GROQ_API_KEY;
-    const useKimi = Boolean(kimiApiKey);
-    const apiKey = kimiApiKey || groqApiKey;
 
-    if (!apiKey) {
-      return NextResponse.json({
-        error: "لا يوجد مفتاح لمزود الذكاء الاصطناعي. أضف مفتاح Kimi أو GROQ_API_KEY في إعدادات Vercel."
-      }, { status: 503 });
-    }
+    let provider = "";
+    let model = "";
+    let answer = "";
 
-    const provider = useKimi ? "Kimi" : "Groq";
-    const model = useKimi
-      ? (process.env.KIMI_MODEL || "kimi-k3.1-pro")
-      : (process.env.GROQ_MODEL || "openai/gpt-oss-20b");
-    const baseUrl = useKimi
-      ? (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1").replace(/\/+$/, "")
-      : "https://api.groq.com/openai/v1";
-    const completionBody = {
-      model,
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...safeMessages
-      ],
-      ...(useKimi ? { max_tokens: 2048 } : { temperature: 0.7, max_completion_tokens: 2048 })
-    };
+    if (geminiApiKey) {
+      provider = "Gemini";
+      model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const geminiContents = safeMessages.map((message) => ({
+        role: message.role === "assistant" ? "model" : "user",
+        parts: [{ text: message.content }]
+      }));
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: geminiContents,
+            generationConfig: { temperature: 0.7, maxOutputTokens: 2048 }
+          }),
+          signal: AbortSignal.timeout(50000)
+        }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const providerMessage = typeof data?.error?.message === "string" ? data.error.message : "";
+        console.error("AI provider rejected chat request", {
+          provider,
+          status: response.status,
+          message: providerMessage.slice(0, 240),
+          model
+        });
+        if (response.status === 401 || response.status === 403 || response.status === 400) {
+          return NextResponse.json({ error: `رفض Gemini المفتاح أو الطلب. تحقق من صلاحية المفتاح وإعدادات النموذج.` }, { status: 502 });
+        }
+        if (response.status === 429) {
+          return NextResponse.json({ error: "وصلت إلى حد الاستخدام لدى Gemini. تحقق من حدود حسابك وحاول لاحقاً." }, { status: 429 });
+        }
+        return NextResponse.json({ error: "تعذر على Gemini معالجة الطلب حالياً." }, { status: 502 });
+      }
+      answer = data?.candidates?.[0]?.content?.parts
+        ?.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "")
+        .join("") || "";
+    } else {
+      const useKimi = Boolean(kimiApiKey);
+      const apiKey = kimiApiKey || groqApiKey;
+      if (!apiKey) {
+        return NextResponse.json({
+          error: "لا يوجد مفتاح لمزود الذكاء الاصطناعي. أضف GEMINI_API_KEY أو مفتاح Kimi أو GROQ_API_KEY في إعدادات Vercel."
+        }, { status: 503 });
+      }
 
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(completionBody),
-      signal: AbortSignal.timeout(50000)
-    });
+      provider = useKimi ? "Kimi" : "Groq";
+      model = useKimi
+        ? (process.env.KIMI_MODEL || "kimi-k3.1-pro")
+        : (process.env.GROQ_MODEL || "openai/gpt-oss-20b");
+      const baseUrl = useKimi
+        ? (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1").replace(/\\/+$/, "")
+        : "https://api.groq.com/openai/v1";
+      const completionBody = {
+        model,
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...safeMessages
+        ],
+        ...(useKimi ? { max_tokens: 2048 } : { temperature: 0.7, max_completion_tokens: 2048 })
+      };
 
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const providerMessage = typeof data?.error?.message === "string" ? data.error.message : "";
-      console.error("AI provider rejected chat request", {
-        provider,
-        status: response.status,
-        message: providerMessage.slice(0, 240),
-        model
+      const response = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(completionBody),
+        signal: AbortSignal.timeout(50000)
       });
 
-      if (response.status === 401 || response.status === 403) {
-        return NextResponse.json({ error: `رفض ${provider} مفتاح API أو صلاحياته. تحقق من إعدادات المفتاح.` }, { status: 502 });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const providerMessage = typeof data?.error?.message === "string" ? data.error.message : "";
+        console.error("AI provider rejected chat request", {
+          provider,
+          status: response.status,
+          message: providerMessage.slice(0, 240),
+          model
+        });
+
+        if (response.status === 401 || response.status === 403) {
+          return NextResponse.json({ error: `رفض ${provider} مفتاح API أو صلاحياته. تحقق من إعدادات المفتاح.` }, { status: 502 });
+        }
+        if (response.status === 429) {
+          return NextResponse.json({ error: `وصلت إلى حد الطلبات أو الاستخدام لدى ${provider}. حاول لاحقاً أو تحقق من حدود حسابك.` }, { status: 429 });
+        }
+        return NextResponse.json({ error: `تعذر على ${provider} معالجة الطلب حالياً.` }, { status: 502 });
       }
-      if (response.status === 429) {
-        return NextResponse.json({ error: `وصلت إلى حد الطلبات أو الاستخدام لدى ${provider}. حاول لاحقاً أو تحقق من حدود حسابك.` }, { status: 429 });
-      }
-      return NextResponse.json({ error: `تعذر على ${provider} معالجة الطلب حالياً.` }, { status: 502 });
+
+      answer = data?.choices?.[0]?.message?.content || "";
     }
 
-    const answer = data?.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) {
-      return NextResponse.json({ error: "وصل رد غير مكتمل من Groq." }, { status: 502 });
+      return NextResponse.json({ error: `وصل رد غير مكتمل من ${provider}.` }, { status: 502 });
     }
 
     const sql = neon(process.env.DATABASE_URL!);
