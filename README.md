@@ -2,48 +2,52 @@
 
 **Your world, in one assistant.**
 
-ONE AI is a web-based AI assistant workspace for chat, research, writing, planning, and project workflows.
+ONE AI is a multilingual AI workspace built with Next.js, Neon Managed Auth, and Neon Postgres.
 
-## Rebuild branch
+## Development branch
 
-The `rebuild/one-ai-v1` branch contains a clean-room reconstruction based on the verified live interface and available deployment behavior. It is a new implementation, not a claim that the original truncated source was recovered byte-for-byte.
+All work in this milestone is isolated on `rebuild/one-ai-v1`. Production aliases are not changed automatically.
 
-Included in this milestone:
-- Responsive dark workspace UI based on the live ONE AI design.
-- English and Arabic interface toggle with RTL layout.
-- Interactive chat interface.
-- Server-side chat API routed through Vercel AI Gateway using `moonshotai/kimi-k2.5`.
-- Basic request validation, timeout handling, and safe error responses.
+## Implemented in this branch
 
-Not yet implemented or verified:
-- Persistent conversation/message storage in Neon.
-- Authentication and user accounts.
-- Working web search, file attachments, app integrations, AI agents, billing, and admin console.
-- Android application/package.
-
-These features are not represented as complete until implemented and tested.
-
-## Existing production
-
-- Vercel project: `one-ai`
-- Production URL: https://one-ai-seven.vercel.app
-- Framework: Next.js 15 / React 19
-- Database: Neon Postgres
-- AI integration: Vercel AI Gateway
-
-The production deployment and database have not been changed by this rebuild. The current branch is being validated through a separate preview deployment before any production promotion.
+- Responsive dark workspace UI with English / Arabic direction toggle.
+- Email/password sign-up and sign-in using Neon Managed Auth.
+- Account page with session check and sign-out.
+- Authenticated chat API with bounded input validation and safe provider error handling.
+- User-owned conversation history, conversation loading, and deletion endpoints.
+- Personal AI agent CRUD: create, edit, delete, list, and select an agent for a chat.
+- Postgres ownership checks on conversations and agents.
+- Neon database indexes for user-scoped conversation and agent lists.
+- Next.js 16.5.3 security patch line.
 
 ## Environment variables
 
-Configure secrets only in encrypted platform settings. Never commit values.
+Configured in Vercel for Preview and Production:
 
-- `AI_GATEWAY_API_KEY` — required for chat responses.
-- `DATABASE_URL` — reserved for the Neon persistence milestone; not yet used by this initial reconstruction.
+- `DATABASE_URL`
+- `NEON_AUTH_BASE_URL`
+- `NEON_AUTH_COOKIE_SECRET`
+- `GROQ_API_KEY` (the current value has been rejected by Groq with HTTP 401; replace it in Vercel before chat responses can work)
 
-## Validation and release policy
+Never commit secret values to this repository.
 
-1. Run a clean dependency install and production build.
-2. Verify the preview UI and chat API.
-3. Implement and test persistence and the remaining capabilities.
-4. Promote to production only after preview validation and a reviewed release decision.
-5. Keep credentials, database URLs, and tokens out of Git.
+## Current limitations / not yet verified
+
+- A real sign-up / sign-in / sign-out browser session test is still required.
+- Chat responses depend on a valid Groq API key; the current configured key is invalid.
+- Web search, deep research, file uploads, external app connections, billing, subscription management, and admin console are not implemented yet.
+- Personal agent management is implemented; agent execution depends on the chat provider being available.
+- No Android application/package is included in this repository.
+
+## Database
+
+The Neon `oneai` database contains `conversations`, `messages`, and `agents`. Each conversation and agent is queried with the authenticated user's ID; no public history endpoint is intended.
+
+## Local development
+
+```bash
+npm install
+npm run dev
+```
+
+Required local environment values must be configured in `.env.local`. Do not commit that file.
