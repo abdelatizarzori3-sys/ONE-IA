@@ -9,6 +9,7 @@ const prompts = ["Research a topic in depth", "Write a professional email", "Bui
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [agentId, setAgentId] = useState<string | null>(null);
   const [history, setHistory] = useState<Conversation[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,6 +20,7 @@ export default function Home() {
   const bottom = useRef<HTMLDivElement>(null);
   const ar = language === "AR";
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
+  useEffect(() => { const selected = new URLSearchParams(window.location.search).get("agent"); if (selected) setAgentId(selected); }, []);
 
   async function send(text = draft) {
     const value = text.trim();
@@ -26,7 +28,7 @@ export default function Home() {
     const next: Message[] = [...messages, { role: "user", content: value }];
     setMessages(next); setDraft(""); setError(""); setBusy(true); setActive("Chat");
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId }) });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId, agentId }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not connect to ONE AI.");
       setConversationId(data.conversationId ?? conversationId);
@@ -62,14 +64,14 @@ export default function Home() {
       <div className="brand"><span className="brand-mark">✳</span><span>ONE <b>AI</b><small>YOUR WORLD, ONE ASSISTANT</small></span></div>
       <div className="workspace"><span className="avatar">A</span><span>{ar ? "مساحة العمل الشخصية" : "Personal workspace"}<small>{ar ? "الخطة المجانية" : "Free plan"}</small></span><span className="dots">···</span></div>
       <div className="nav-label">{ar ? "مساحة العمل" : "WORKSPACE"}</div>
-      {nav.map((item, i) => <button key={item} onClick={() => { setActive(item); setMobileNav(false); if (item === "History") void loadHistory().catch(e => setError(e instanceof Error ? e.message : "Could not load history.")); if (item === "Home") newChat(); }} className={`nav-item ${active === item ? "selected" : ""}`}><span>{["⌂","◌","⌕","✧","▤","◷"][i]}</span>{ar ? ["الرئيسية","المحادثة","استكشف","الوكلاء الذكيون","مساحة العمل","السجل"][i] : item}</button>)}
+      {nav.map((item, i) => <button key={item} onClick={() => { setActive(item); setMobileNav(false); if (item === "History") void loadHistory().catch(e => setError(e instanceof Error ? e.message : "Could not load history.")); if (item === "AI Agents") window.location.href = "/agents"; if (item === "Home") newChat(); }} className={`nav-item ${active === item ? "selected" : ""}`}><span>{["⌂","◌","⌕","✧","▤","◷"][i]}</span>{ar ? ["الرئيسية","المحادثة","استكشف","الوكلاء الذكيون","مساحة العمل","السجل"][i] : item}</button>)}
       <div className="side-bottom"><button className="nav-item" onClick={() => setError(ar ? "الإعدادات قيد التطوير." : "Settings are coming soon.")}><span>⚙</span>{ar ? "الإعدادات" : "Settings"}</button>
         <div className="upgrade"><div className="glow-dot">✦</div><b>{ar ? "اكتشف المزيد مع Pro" : "Unlock more with Pro"}</b><p>{ar ? "ذكاء أكبر. إمكانيات أكثر." : "More intelligence. More possibilities."}</p><button onClick={() => setError(ar ? "الخطط ستكون متاحة قريباً." : "Plans will be available soon.")}>{ar ? "استكشف الخطط ↗" : "Explore plans ↗"}</button></div>
         <div className="profile"><span className="avatar">A</span><span>{ar ? "حسابي" : "My account"}<small>{ar ? "الخطة الشخصية" : "Personal plan"}</small></span><span className="dots">···</span></div>
       </div>
     </aside>
     <section className="main">
-      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)}>☰</button><div className="crumb">{ar ? "مساحة العمل" : "Workspace"} <span>/</span> {active}</div><div className="top-actions"><button className="icon-btn" onClick={newChat}>{ar ? "محادثة جديدة" : "New chat"}</button><button className="icon-btn" onClick={() => setLanguage(ar ? "EN" : "AR")}>{ar ? "English" : "عربي"}</button><button className="icon-btn" onClick={() => document.documentElement.classList.toggle("light-mode")}>◐</button><a className="icon-btn" href="/account">{ar ? "حسابي" : "Account"}</a><button className="avatar" onClick={() => { window.location.href = "/account"; }}>A</button></div></header>
+      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)}>☰</button><div className="crumb">{ar ? "مساحة العمل" : "Workspace"} <span>/</span> {active}</div><div className="top-actions"><button className="icon-btn" onClick={newChat}>{ar ? "محادثة جديدة" : "New chat"}</button><a className="icon-btn" href="/agents">{ar ? "وكلائي" : "My agents"}</a><button className="icon-btn" onClick={() => setLanguage(ar ? "EN" : "AR")}>{ar ? "English" : "عربي"}</button><button className="icon-btn" onClick={() => document.documentElement.classList.toggle("light-mode")}>◐</button><a className="icon-btn" href="/account">{ar ? "حسابي" : "Account"}</a><button className="avatar" onClick={() => { window.location.href = "/account"; }}>A</button></div></header>
       <div className={`content ${messages.length ? "chat-content" : ""}`}>
         {active === "History" ? <div className="conversation"><div className="eyebrow"><span className="live-dot"></span>{ar ? "سجل المحادثات" : "CHAT HISTORY"}</div><h2 style={{ fontSize: 25, margin: "18px 0" }}>{ar ? "محادثاتك المحفوظة" : "Your saved conversations"}</h2>{history.length === 0 ? <p className="subtitle">{ar ? "لا توجد محادثات محفوظة بعد." : "No saved conversations yet."}</p> : history.map(item => <button key={item.id} onClick={() => void openConversation(item.id).catch(e => setError(e instanceof Error ? e.message : "Could not open conversation."))} className="suggestion" style={{ width: "100%", marginBottom: 9, justifyContent: "flex-start" }}><span className="suggest-icon">◷</span><span>{item.title}</span><b>↗</b></button>)}</div> : messages.length === 0 ? <>
           <div className="eyebrow"><span className="live-dot"></span>{ar ? "مساحة عملك الذكية" : "YOUR INTELLIGENT WORKSPACE"}</div>
