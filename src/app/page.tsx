@@ -48,7 +48,7 @@ export default function Home() {
       </div>
     </aside>
     <section className="main">
-      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)}>☰</button><div className="crumb">{ar ? "مساحة العمل" : "Workspace"} <span>/</span> {active}</div><div className="top-actions"><button className="icon-btn" onClick={() => setLanguage(ar ? "EN" : "AR")}>{ar ? "English" : "عربي"}</button><button className="icon-btn" onClick={() => document.documentElement.classList.toggle("light-mode")}>◐</button><button className="avatar">A</button></div></header>
+      <header className="topbar"><button className="mobile-menu" onClick={() => setMobileNav(!mobileNav)}>☰</button><div className="crumb">{ar ? "مساحة العمل" : "Workspace"} <span>/</span> {active}</div><div className="top-actions"><button className="icon-btn" onClick={() => setLanguage(ar ? "EN" : "AR")}>{ar ? "English" : "عربي"}</button><button className="icon-btn" onClick={() => document.documentElement.classList.toggle("light-mode")}>◐</button><a className="icon-btn" href="/auth/sign-in">{ar ? "دخول / حساب" : "Sign in"}</a><button className="avatar" onClick={() => { window.location.href = "/auth/sign-in"; }}>A</button></div></header>
       <div className={`content ${messages.length ? "chat-content" : ""}`}>
         {messages.length === 0 ? <>
           <div className="eyebrow"><span className="live-dot"></span>{ar ? "مساحة عملك الذكية" : "YOUR INTELLIGENT WORKSPACE"}</div>
