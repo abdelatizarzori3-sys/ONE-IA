@@ -14,7 +14,7 @@ All work in this milestone is isolated on `rebuild/one-ai-v1`. Production aliase
 - Email/password sign-up and sign-in using Neon Managed Auth.
 - Account page with session check and sign-out.
 - Authenticated chat API with bounded input validation and safe provider error handling.
-- User-owned conversation history, conversation loading, and deletion endpoints.
+- User-owned conversation history with loading, search, rename, and deletion.
 - Personal AI agent CRUD: create, edit, delete, list, and select an agent for a chat.
 - Text-file attachments in the chat composer (TXT, MD, CSV, JSON, XML, LOG; 10 KB file limit; content is included in the submitted message).
 - Postgres ownership checks on conversations and agents.
