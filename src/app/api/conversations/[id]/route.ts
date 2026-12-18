@@ -38,6 +38,38 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
 }
 
+export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
+  try {
+    const { data: session } = await auth.getSession();
+    if (!session?.user) {
+      return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
+    }
+    const { id } = await context.params;
+    if (!uuidPattern.test(id)) {
+      return NextResponse.json({ error: "معرّف المحادثة غير صالح." }, { status: 400 });
+    }
+    const body = await request.json().catch(() => null);
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    if (!title || title.length > 80) {
+      return NextResponse.json({ error: "يجب أن يكون العنوان بين حرف واحد و80 حرفاً." }, { status: 400 });
+    }
+    const sql = neon(process.env.DATABASE_URL!);
+    const updated = await sql`
+      UPDATE conversations
+      SET title = ${title}, updated_at = now()
+      WHERE id = ${id}::uuid AND user_id = ${session.user.id}
+      RETURNING id::text, title, updated_at
+    `;
+    if (!updated.length) {
+      return NextResponse.json({ error: "المحادثة غير موجودة." }, { status: 404 });
+    }
+    return NextResponse.json({ conversation: updated[0] });
+  } catch (error) {
+    console.error("Conversation rename error:", error instanceof Error ? error.message : "unknown");
+    return NextResponse.json({ error: "تعذر إعادة تسمية المحادثة." }, { status: 500 });
+  }
+}
+
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const { data: session } = await auth.getSession();
