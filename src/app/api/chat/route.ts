@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
       ? (process.env.KIMI_MODEL || "kimi-k3.1-pro")
       : (process.env.GROQ_MODEL || "openai/gpt-oss-20b");
     const baseUrl = useKimi
-      ? (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1").replace(/\\/+$/, "")
+      ? (process.env.KIMI_BASE_URL || "https://api.moonshot.ai/v1").replace(/\/+$/, "")
       : "https://api.groq.com/openai/v1";
     const completionBody = {
       model,
