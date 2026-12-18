@@ -113,6 +113,29 @@ export default function Home() {
   function newChat() {
     setConversationId(null); setMessages([]); setDraft(""); setError(""); setActive("Chat");
   }
+  async function copyConversation() {
+    if (!messages.length) return;
+    try {
+      const transcript = messages.map(message => `${message.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}:\n${message.content}`).join("\n\n");
+      await navigator.clipboard.writeText(transcript);
+      setError(ar ? "تم نسخ المحادثة." : "Conversation copied.");
+    } catch {
+      setError(ar ? "تعذر النسخ. تحقق من أذونات المتصفح." : "Could not copy. Check browser permissions.");
+    }
+  }
+  function exportConversation() {
+    if (!messages.length) return;
+    const transcript = messages.map(message => `${message.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}:\n${message.content}`).join("\n\n");
+    const blob = new Blob([transcript], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `one-ai-conversation-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
   function submit(e: FormEvent) { e.preventDefault(); void send(); }
   function keyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
@@ -138,7 +161,7 @@ export default function Home() {
           <p className="subtitle">{ar ? "فكّر، ابحث، اكتب وأنشئ — كل ذلك من مساحة عمل ذكية واحدة." : "Think, research, write and build — all from one intelligent workspace."}</p>
           <div className="orb-wrap"><div className="orb"><div className="orb-core"></div></div><div className="orb-caption">ONE AI <span>•</span> {ar ? "جاهز عندما تكون مستعداً" : "READY WHEN YOU ARE"}</div></div>
           <div className="suggestions">{prompts.map((p, i) => <button key={p} className="suggestion" onClick={() => void send(ar ? ["ابحث بعمق في موضوع","اكتب بريداً إلكترونياً احترافياً","ساعدني في بناء وتصحيح الكود","خطط لمشروعي القادم"][i] : p)}><span className="suggest-icon">{["⌕","✎","⌘","✧"][i]}</span><span>{ar ? ["ابحث بعمق في موضوع","اكتب بريداً احترافياً","أنشئ وصحح الكود","خطط لمشروعك القادم"][i] : p}</span><b>↗</b></button>)}</div>
-        </> : <div className="conversation"><div className="eyebrow"><span className="live-dot"></span>ONE AI · CHAT</div>{messages.map((m,i) => <article key={i} className={`message ${m.role}`}><div className="message-avatar">{m.role === "user" ? "A" : "✳"}</div><div><div className="message-role">{m.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}</div><div className="message-text">{m.content}</div></div></article>)}{busy && <div className="thinking"><span></span><span></span><span></span>{ar ? "يفكر ONE AI..." : "ONE AI is thinking..."}</div>}<div ref={bottom}/></div>}
+        </> : <div className="conversation"><div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><div className="eyebrow"><span className="live-dot"></span>ONE AI · CHAT</div><div style={{ display: "flex", gap: 8 }}><button type="button" className="icon-btn" onClick={() => void copyConversation()}>{ar ? "نسخ المحادثة" : "Copy chat"}</button><button type="button" className="icon-btn" onClick={exportConversation}>{ar ? "تصدير TXT" : "Export TXT"}</button></div></div>{messages.map((m,i) => <article key={i} className={`message ${m.role}`}><div className="message-avatar">{m.role === "user" ? "A" : "✳"}</div><div><div className="message-role">{m.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}</div><div className="message-text">{m.content}</div></div></article>)}{busy && <div className="thinking"><span></span><span></span><span></span>{ar ? "يفكر ONE AI..." : "ONE AI is thinking..."}</div>}<div ref={bottom}/></div>}
         <form className="composer" onSubmit={submit}><textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={keyDown} placeholder={ar ? "اسأل أي شيء. ما الذي تريد العمل عليه؟" : "Ask anything. What would you like to work on?"} rows={2} /><div className="composer-footer"><div className="composer-tools"><input ref={fileInput} type="file" accept=".txt,.md,.csv,.json,.xml,.log,text/plain,text/markdown,text/csv,application/json,application/xml" hidden onChange={e => void handleAttachment(e.target.files?.[0])} /><button type="button" onClick={() => fileInput.current?.click()}>＋ <span>{ar ? "إرفاق" : "Attach"}</span></button><button type="button" onClick={() => setError(ar ? "البحث على الويب قيد الإعداد." : "Web search is being prepared.")}>◎ <span>{ar ? "بحث الويب" : "Web search"}</span></button><button type="button" onClick={() => setError(ar ? "البحث العميق قيد الإعداد." : "Deep research is being prepared.")}>⌕ <span>{ar ? "بحث عميق" : "Research"}</span></button><button type="button" onClick={() => setError(ar ? "ربط التطبيقات قيد الإعداد." : "App connections are being prepared.")}>⌘ <span>{ar ? "ربط التطبيقات" : "Connect apps"}</span></button></div><button className="send" type="submit" disabled={!draft.trim() || busy}>{busy ? "…" : "↑"}</button></div></form>
         {error && <div className="error-note" role="status">{error}<button onClick={() => setError("")}>×</button></div>}
         <div className="disclaimer">{attachedName ? (ar ? "ملف مرفق: " : "Attached: ") + attachedName + " · " : ""}{ar ? "قد يخطئ ONE AI. تحقق من المعلومات المهمة قبل اتخاذ أي إجراء." : "ONE AI can make mistakes. Verify important information before acting."}</div>
