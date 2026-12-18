@@ -34,7 +34,7 @@ export default function Home() {
     const next: Message[] = [...messages, { role: "user", content: value }];
     setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId, agentId }) });
+      const response = await fetch("/api/chat", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId, agentId }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not connect to ONE AI.");
       setConversationId(data.conversationId ?? conversationId);
