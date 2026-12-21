@@ -47,8 +47,8 @@ export default function SearchPage() {
   }
 
   function exportResult() {
-    const sourceList = sources.map((source, index) => `\\n${index + 1}. [${source.title || source.url}](${source.url})`).join("");
-    const content = `# نتائج البحث: ${query}\\n\\n${answer}\\n\\n## المصادر${sourceList || "\\nلا توجد روابط مصادر مباشرة."}`;
+    const sourceList = sources.map((source, index) => `\n${index + 1}. [${source.title || source.url}](${source.url})`).join("");
+    const content = `# نتائج البحث: ${query}\n\n${answer}\n\n## المصادر${sourceList || "\nلا توجد روابط مصادر مباشرة."}`;
     const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -57,8 +57,8 @@ export default function SearchPage() {
   }
 
   async function copyResult() {
-    const sourceList = sources.map(source => `\\n- ${source.title || source.url}: ${source.url}`).join("");
-    await navigator.clipboard.writeText(`${answer}\\n\\nالمصادر:${sourceList}`);
+    const sourceList = sources.map(source => `\n- ${source.title || source.url}: ${source.url}`).join("");
+    await navigator.clipboard.writeText(`${answer}\n\nالمصادر:${sourceList}`);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
