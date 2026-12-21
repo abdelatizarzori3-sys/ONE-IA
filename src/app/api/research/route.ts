@@ -13,7 +13,7 @@ function extract(result: any) {
   const sources: WebSource[] = chunks.map((chunk: any) => ({
     title: typeof chunk?.web?.title === "string" ? chunk.web.title : "",
     url: typeof chunk?.web?.uri === "string" ? chunk.web.uri : ""
-  })).filter((item: WebSource) => /^https?:\\/\\//i.test(item.url));
+  })).filter((item: WebSource) => item.url.startsWith("https://") || item.url.startsWith("http://"));
   return { text, sources };
 }
 
