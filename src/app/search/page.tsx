@@ -9,6 +9,7 @@ export default function SearchPage() {
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
+  const [provider, setProvider] = useState<"gemini" | "tavily" | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -26,7 +27,7 @@ export default function SearchPage() {
   async function runSearch(value: string) {
     const clean = value.trim();
     if (!clean || busy) return;
-    setBusy(true); setError(""); setAnswer(""); setSources([]);
+    setBusy(true); setError(""); setAnswer(""); setSources([]); setProvider("");
     try {
       const response = await fetch("/api/search", {
         method: "POST",
@@ -39,9 +40,25 @@ export default function SearchPage() {
       if (!response.ok) throw new Error(data.error || "تعذر تنفيذ البحث.");
       setAnswer(data.answer || "");
       setSources(Array.isArray(data.sources) ? data.sources : []);
+      setProvider(data.provider === "tavily" ? "tavily" : "gemini");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر تنفيذ البحث.");
     } finally { setBusy(false); }
+  }
+
+  function exportResult() {
+    const sourceList = sources.map((source, index) => `\n${index + 1}. [${source.title || source.url}](${source.url})`).join("");
+    const content = `# نتائج البحث: ${query}\n\n${answer}\n\n## المصادر${sourceList || "\nلا توجد روابط مصادر مباشرة."}`;
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = "one-ai-web-search.md"; link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function copyResult() {
+    const sourceList = sources.map(source => `\n- ${source.title || source.url}: ${source.url}`).join("");
+    await navigator.clipboard.writeText(`${answer}\n\nالمصادر:${sourceList}`);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -68,6 +85,11 @@ export default function SearchPage() {
       {busy && <p role="status" style={{ color: "#91a1b8", marginTop: 24 }}>يجري البحث في الويب وتجميع المصادر…</p>}
       {answer && <article style={{ marginTop: 30, padding: "22px clamp(16px,3vw,28px)", border: "1px solid rgba(160,190,230,.15)", borderRadius: 18, background: "rgba(13,20,32,.92)" }}>
         <h2 style={{ marginTop: 0, fontSize: 20 }}>نتائج البحث</h2>
+        <p style={{ color: "#91a1b8", fontSize: 12 }}>{provider === "tavily" ? "مصدر البحث: Tavily (احتياطي)" : "مصدر البحث: Gemini وGoogle Search"} · {sources.length} مصدر</p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "12px 0 20px" }}>
+          <button type="button" onClick={() => void copyResult()} style={{ padding: "9px 13px", borderRadius: 9, border: "1px solid rgba(112,220,232,.35)", background: "#102231", color: "#70dce8", cursor: "pointer" }}>نسخ النتائج</button>
+          <button type="button" onClick={exportResult} style={{ padding: "9px 13px", borderRadius: 9, border: "1px solid rgba(112,220,232,.35)", background: "#102231", color: "#70dce8", cursor: "pointer" }}>تنزيل التقرير Markdown</button>
+        </div>
         <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.85, color: "#d9e4f1" }}>{answer}</div>
         {sources.length > 0 && <div style={{ borderTop: "1px solid rgba(160,190,230,.15)", marginTop: 24, paddingTop: 18 }}>
           <h3 style={{ fontSize: 14 }}>المصادر</h3>
