@@ -29,7 +29,8 @@ Configured in Vercel for Preview and Production:
 - `NEON_AUTH_BASE_URL`
 - `NEON_AUTH_COOKIE_SECRET`
 - `GROQ_API_KEY` (required for chat responses)
-- `GEMINI_API_KEY` (primary provider for live web search and deep research)\n- `TAVILY_API_KEY` (optional fallback for deep research when Gemini is unavailable or over quota)
+- `GEMINI_API_KEY` (primary provider for live web search and deep research)
+- `TAVILY_API_KEY` (optional fallback for deep research when Gemini is unavailable or over quota)
 
 GitHub execution uses the Vercel Connect provider `github/one-ai-github`. Its GitHub App installation must be granted repository Contents (read/write) and Pull requests (read/write) permissions for each target repository.
 
