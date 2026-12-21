@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
+import { fetchExternal, isTorEnabled } from "@/lib/privacy/tor";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -13,7 +14,7 @@ function uniqueSources(items: Source[]): Source[] {
 }
 
 async function tavilyFallback(apiKey: string, query: string) {
-  const response = await fetch("https://api.tavily.com/search", {
+  const response = await fetchExternal("https://api.tavily.com/search", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -60,7 +61,7 @@ export async function POST(request: NextRequest) {
 
     if (apiKey) {
       try {
-        const response = await fetch(
+        const response = await fetchExternal(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
           {
             method: "POST",
@@ -83,7 +84,7 @@ export async function POST(request: NextRequest) {
           url: typeof chunk?.web?.uri === "string" ? chunk.web.uri : "",
           title: typeof chunk?.web?.title === "string" ? chunk.web.title : ""
         })));
-        return NextResponse.json({ answer, sources, model, provider: "gemini" });
+        return NextResponse.json({ answer, sources, model, provider: "gemini", privacy: { tor: isTorEnabled() } });
       } catch (error) {
         primaryError = error;
         console.warn("ONE AI live search Gemini provider failed; trying fallback.", error instanceof Error ? error.message : "unknown");
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
 
     if (tavilyKey) {
       try {
-        return NextResponse.json({ ...(await tavilyFallback(tavilyKey, query)), model: "tavily-search", fallback: true });
+        return NextResponse.json({ ...(await tavilyFallback(tavilyKey, query)), model: "tavily-search", fallback: true, privacy: { tor: isTorEnabled() } });
       } catch (error) {
         console.error("ONE AI live search Tavily fallback failed:", error instanceof Error ? error.message : "unknown");
       }
