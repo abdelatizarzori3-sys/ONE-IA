@@ -11,7 +11,7 @@
 
 ### Web search and deep research
 
-Set `GEMINI_API_KEY` in Vercel for Preview first, then Production only after validating the Preview deployment. Optional model override: `WEB_SEARCH_MODEL` (default: `gemini-2.5-flash`).
+Set `GEMINI_API_KEY` in Vercel for Preview first, then Production only after validating the Preview deployment. Optional model override: `WEB_SEARCH_MODEL` (default: `gemini-3.5-flash-lite`).
 
 The search routes require a signed-in user and call Google Gemini with Google Search grounding. The result includes citations/URLs returned by the provider. Research is not a crawler of every private or unindexed database.
 
