@@ -37,31 +37,14 @@ export default function Home() {
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
 
-  async function send(text = draft, sessionAlreadyVerified = false) {
+  async function send(text = draft) {
     const value = text.trim();
     if (!value || busy) return;
-    // Check the session for every normal message. The post-sign-in pending
-    // message can skip this duplicate read because submitAuth just verified it.
-    if (!sessionAlreadyVerified) {
-      try {
-        const { data: sessionData, error: sessionError } = await authClient.getSession();
-        if (sessionError || !sessionData?.user) {
-          setPendingMessage(value);
-          setAuthError("");
-          setAuthMode("signin");
-          setAuthOpen(true);
-          return;
-        }
-      } catch {
-        setPendingMessage(value);
-        setAuthError("");
-        setAuthMode("signin");
-        setAuthOpen(true);
-        return;
-      }
-    }
+    // Let the authenticated server endpoint be the source of truth.
+    // A client-side getSession() preflight can briefly report a stale session
+    // and incorrectly reopen the sign-in dialog even when the cookie is valid.
     const next: Message[] = [...messages, { role: "user", content: value }];
-    setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
+    setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
       const response = await fetch("/api/chat", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId, agentId }) });
       const responseText = await response.text();
@@ -73,8 +56,23 @@ export default function Home() {
           ? "أعاد الخادم استجابة غير مفهومة. حاول مرة أخرى."
           : `تعذر الاتصال بالخادم (HTTP ${response.status}).`);
       }
-      if (!response.ok) throw new Error(data.error || `تعذر الاتصال بـ ONE AI (HTTP ${response.status}).`);
-      if (typeof data.answer !== "string" || !data.answer.trim()) throw new Error("لم يصل رد صالح من ONE AI.");
+      if (response.status === 401) {
+        // Keep the unsent prompt and ask for sign-in only when the server
+        // confirms that this request has no authenticated session.
+        setPendingMessage(value);
+        setAuthError("");
+        setAuthMode("signin");
+        setAuthOpen(true);
+        return;
+      }
+      if (!response.ok) {
+        setMessages(next);
+        throw new Error(data.error || `تعذر الاتصال بـ ONE AI (HTTP ${response.status}).`);
+      }
+      if (typeof data.answer !== "string" || !data.answer.trim()) {
+        setMessages(next);
+        throw new Error("لم يصل رد صالح من ONE AI.");
+      }
       setConversationId(data.conversationId ?? conversationId);
       setMessages([...next, { role: "assistant", content: data.answer }]);
     } catch (e) {
@@ -96,7 +94,7 @@ export default function Home() {
       setAuthOpen(false);
       setAuthPassword("");
       setPendingMessage("");
-      if (messageToSend) await send(messageToSend, true);
+      if (messageToSend) await send(messageToSend);
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : (ar ? "تعذر إكمال تسجيل الدخول." : "Could not complete authentication."));
     } finally {
@@ -201,13 +199,13 @@ export default function Home() {
   function keyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); }
   }
-  const nav = ["Home", "Chat", "Explore", "AI Agents", "Workspace", "History", "Memory"];
+  const nav = ["Home", "Chat", "Explore", "Web Search", "Deep Research", "AI Agents", "Workspace", "History", "Memory", "Execution", "Delegation"];
   return <main className="shell" dir={ar ? "rtl" : "ltr"}>
     <aside className={`sidebar ${mobileNav ? "open" : ""}`}>
       <div className="brand"><span className="brand-mark">✳</span><span>ONE <b>AI</b><small>YOUR WORLD, ONE ASSISTANT</small></span></div>
       <div className="workspace"><span className="avatar">A</span><span>{ar ? "مساحة العمل الشخصية" : "Personal workspace"}<small>{ar ? "الخطة المجانية" : "Free plan"}</small></span><span className="dots">···</span></div>
       <div className="nav-label">{ar ? "مساحة العمل" : "WORKSPACE"}</div>
-      {nav.map((item, i) => <button key={item} onClick={() => { setActive(item); setMobileNav(false); if (item === "History") void loadHistory().catch(e => setError(e instanceof Error ? e.message : "Could not load history.")); if (item === "AI Agents") window.location.href = "/agents"; if (item === "Explore") window.location.href = "/explore"; if (item === "Memory") window.location.href = "/memory"; if (item === "Home") newChat(); }} className={`nav-item ${active === item ? "selected" : ""}`}><span aria-hidden="true">{["⌂","◌","⌕","✧","▤","◷","✦"][i]}</span>{ar ? ["الرئيسية","المحادثة","استكشف","الوكلاء الذكيون","مساحة العمل","السجل","الذاكرة"][i] : item}</button>)}
+      {nav.map((item, i) => <button key={item} onClick={() => { setActive(item); setMobileNav(false); if (item === "History") void loadHistory().catch(e => setError(e instanceof Error ? e.message : "Could not load history.")); if (item === "AI Agents") window.location.href = "/agents"; if (item === "Explore") window.location.href = "/explore"; if (item === "Web Search") window.location.href = "/search"; if (item === "Deep Research") window.location.href = "/research"; if (item === "Memory") window.location.href = "/memory"; if (item === "Execution") window.location.href = "/execution"; if (item === "Delegation") window.location.href = "/delegation"; if (item === "Home") newChat(); }} className={`nav-item ${active === item ? "selected" : ""}`}><span aria-hidden="true">{["⌂","◌","⌕","🌐","✦","✧","▤","◷","✦","⚡","⇄"][i]}</span>{ar ? ["الرئيسية","المحادثة","استكشف","بحث الويب","البحث العميق","الوكلاء الذكيون","مساحة العمل","السجل","الذاكرة","الويب والتنفيذ","التفويض"][i] : item}</button>)}
       <div className="side-bottom"><button className={`nav-item ${active === "Settings" ? "selected" : ""}`} onClick={() => { setActive("Settings"); setMobileNav(false); }}><span>⚙</span>{ar ? "الإعدادات" : "Settings"}</button>
         <div className="upgrade"><div className="glow-dot">✦</div><b>{ar ? "اكتشف المزيد مع Pro" : "Unlock more with Pro"}</b><p>{ar ? "ذكاء أكبر. إمكانيات أكثر." : "More intelligence. More possibilities."}</p><button onClick={() => setError(ar ? "الخطط ستكون متاحة قريباً." : "Plans will be available soon.")}>{ar ? "استكشف الخطط ↗" : "Explore plans ↗"}</button></div>
         <div className="profile"><span className="avatar">A</span><span>{ar ? "حسابي" : "My account"}<small>{ar ? "الخطة الشخصية" : "Personal plan"}</small></span><span className="dots">···</span></div>
