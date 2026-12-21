@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "البحث على الويب غير مهيأ بعد. يلزم تفعيل GEMINI_API_KEY." }, { status: 503 });
     }
 
-    const model = process.env.WEB_SEARCH_MODEL || "gemini-2.5-flash";
+    const model = process.env.WEB_SEARCH_MODEL || "gemini-3.5-flash-lite";
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
