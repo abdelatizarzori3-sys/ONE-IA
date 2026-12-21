@@ -10,6 +10,7 @@ export default function ResearchPage() {
   const [report, setReport] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
   const [provider, setProvider] = useState<"gemini" | "tavily" | "">("");
+  const [torRouted, setTorRouted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -24,7 +25,7 @@ export default function ResearchPage() {
   async function runResearch(value: string) {
     const clean = value.trim();
     if (!clean || busy) return;
-    setBusy(true); setError(""); setReport(""); setSources([]); setProvider("");
+    setBusy(true); setError(""); setReport(""); setSources([]); setProvider(""); setTorRouted(false);
     try {
       const response = await fetch("/api/research", {
         method: "POST", credentials: "same-origin", cache: "no-store",
@@ -36,6 +37,7 @@ export default function ResearchPage() {
       setReport(data.report || "");
       setSources(Array.isArray(data.sources) ? data.sources : []);
       setProvider(data.provider === "tavily" ? "tavily" : "gemini");
+      setTorRouted(data.privacy?.tor === true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إكمال البحث العميق.");
     } finally { setBusy(false); }
