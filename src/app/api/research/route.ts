@@ -13,7 +13,7 @@ function extract(result: any) {
   const sources: WebSource[] = chunks.map((chunk: any) => ({
     title: typeof chunk?.web?.title === "string" ? chunk.web.title : "",
     url: typeof chunk?.web?.uri === "string" ? chunk.web.uri : ""
-  })).filter((item: WebSource) => /^https?:\/\//i.test(item.url));
+  })).filter((item: WebSource) => item.url.startsWith("https://") || item.url.startsWith("http://"));
   return { text, sources };
 }
 
@@ -51,7 +51,8 @@ export async function POST(request: NextRequest) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "البحث العميق غير مهيأ حالياً. تحقق من GEMINI_API_KEY." }, { status: 503 });
 
-    const model = process.env.WEB_SEARCH_MODEL || "gemini-2.5-flash";
+    // Gemini 2.5 Flash is no longer available to new users; keep the model configurable.
+    const model = process.env.WEB_SEARCH_MODEL || "gemini-3.5-flash-lite";
     const angles = [
       "خلفية الموضوع، المفاهيم الأساسية، والسياق التاريخي أو التقني",
       "أحدث التطورات والبيانات والأرقام والتواريخ المتاحة",
