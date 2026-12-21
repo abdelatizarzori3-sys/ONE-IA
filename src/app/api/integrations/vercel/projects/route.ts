@@ -21,7 +21,9 @@ export async function GET() {
     }
 
     // Vercel Connect owns OAuth credentials; tokens never leave this server route.
-    const token = await getToken("vercel/one-ai-vercel");
+    const token = await getToken("vercel/one-ai-vercel", {
+      subject: { type: "app" },
+    });
     const response = await fetch("https://api.vercel.com/v9/projects?limit=30&teamId=team_BZsWx2tesHgMANbY8y8uwpS0", {
       headers: { Authorization: `Bearer ${token}` },
       cache: "no-store",
