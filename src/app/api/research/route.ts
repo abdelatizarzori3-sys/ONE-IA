@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
+import { fetchExternal, isTorEnabled } from "@/lib/privacy/tor";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -19,7 +20,7 @@ function extractGemini(result: any): ResearchFinding {
 }
 
 async function groundedSearch(apiKey: string, model: string, query: string, angle: string): Promise<ResearchFinding> {
-  const response = await fetch(
+  const response = await fetchExternal(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
@@ -40,7 +41,7 @@ async function groundedSearch(apiKey: string, model: string, query: string, angl
 }
 
 async function tavilySearch(apiKey: string, query: string, angle: string): Promise<ResearchFinding> {
-  const response = await fetch("https://api.tavily.com/search", {
+  const response = await fetchExternal("https://api.tavily.com/search", {
     method: "POST",
     headers: {
       "Authorization": `Bearer ${apiKey}`,
@@ -132,7 +133,7 @@ export async function POST(request: NextRequest) {
         const findings = await Promise.all(angles.map(angle => groundedSearch(geminiKey, model, query, angle)));
         const sources = uniqueSources(findings, 15);
         const researchNotes = findings.map((item, index) => `محور البحث ${index + 1}:\n${item.text}`).join("\n\n");
-        const synthesisResponse = await fetch(
+        const synthesisResponse = await fetchExternal(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
           {
             method: "POST",
@@ -148,7 +149,7 @@ export async function POST(request: NextRequest) {
         if (!synthesisResponse.ok) throw new Error(finalData?.error?.message || `Gemini synthesis failed (${synthesisResponse.status})`);
         const report = finalData?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "").join("") || "";
         if (!report.trim()) throw new Error("Gemini returned no final report");
-        return NextResponse.json({ report, sources, model, provider: "gemini", researchStages: 3 });
+        return NextResponse.json({ report, sources, model, provider: "gemini", researchStages: 3, privacy: { tor: isTorEnabled() } });
       } catch (error) {
         primaryError = error;
         console.warn("ONE AI primary deep research provider failed; trying fallback.", error instanceof Error ? error.message : "unknown");
@@ -168,7 +169,8 @@ export async function POST(request: NextRequest) {
           model: "tavily-search",
           provider: "tavily",
           researchStages: 3,
-          fallback: true
+          fallback: true,
+          privacy: { tor: isTorEnabled() }
         });
       } catch (fallbackError) {
         console.error("ONE AI deep research fallback failed:", fallbackError instanceof Error ? fallbackError.message : "unknown");
