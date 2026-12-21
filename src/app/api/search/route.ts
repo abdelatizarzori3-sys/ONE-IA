@@ -8,7 +8,7 @@ type Source = { url: string; title: string };
 
 function uniqueSources(items: Source[]): Source[] {
   return items.filter((item, index, all) =>
-    /^https?:\\/\\//i.test(item.url) && all.findIndex(other => other.url === item.url) === index
+    /^https?:\/\//i.test(item.url) && all.findIndex(other => other.url === item.url) === index
   ).slice(0, 10);
 }
 
