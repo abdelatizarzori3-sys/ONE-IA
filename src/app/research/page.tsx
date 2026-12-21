@@ -34,6 +34,7 @@ export default function ResearchPage() {
       if (!response.ok) throw new Error(data.error || "تعذر إكمال البحث العميق.");
       setReport(data.report || "");
       setSources(Array.isArray(data.sources) ? data.sources : []);
+      setProvider(data.provider === "tavily" ? "tavily" : "gemini");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إكمال البحث العميق.");
     } finally { setBusy(false); }
