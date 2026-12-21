@@ -37,22 +37,28 @@ export default function Home() {
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
 
-  async function send(text = draft) {
+  async function send(text = draft, sessionAlreadyVerified = false) {
     const value = text.trim();
     if (!value || busy) return;
-    try {
-      const { data: sessionData, error: sessionError } = await authClient.getSession();
-      if (sessionError || !sessionData?.user) {
+    // Check the session for every normal message. The post-sign-in pending
+    // message can skip this duplicate read because submitAuth just verified it.
+    if (!sessionAlreadyVerified) {
+      try {
+        const { data: sessionData, error: sessionError } = await authClient.getSession();
+        if (sessionError || !sessionData?.user) {
+          setPendingMessage(value);
+          setAuthError("");
+          setAuthMode("signin");
+          setAuthOpen(true);
+          return;
+        }
+      } catch {
         setPendingMessage(value);
         setAuthError("");
+        setAuthMode("signin");
         setAuthOpen(true);
         return;
       }
-    } catch {
-      setPendingMessage(value);
-      setAuthError("");
-      setAuthOpen(true);
-      return;
     }
     const next: Message[] = [...messages, { role: "user", content: value }];
     setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
@@ -90,7 +96,7 @@ export default function Home() {
       setAuthOpen(false);
       setAuthPassword("");
       setPendingMessage("");
-      if (messageToSend) await send(messageToSend);
+      if (messageToSend) await send(messageToSend, true);
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : (ar ? "تعذر إكمال تسجيل الدخول." : "Could not complete authentication."));
     } finally {
