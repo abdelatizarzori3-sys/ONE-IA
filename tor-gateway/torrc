@@ -1,0 +1,4 @@
+SocksPort 127.0.0.1:9050
+DataDirectory /var/lib/tor
+AvoidDiskWrites 1
+ClientOnly 1
