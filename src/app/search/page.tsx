@@ -10,6 +10,7 @@ export default function SearchPage() {
   const [answer, setAnswer] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
   const [provider, setProvider] = useState<"gemini" | "tavily" | "">("");
+  const [torRouted, setTorRouted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -27,7 +28,7 @@ export default function SearchPage() {
   async function runSearch(value: string) {
     const clean = value.trim();
     if (!clean || busy) return;
-    setBusy(true); setError(""); setAnswer(""); setSources([]); setProvider("");
+    setBusy(true); setError(""); setAnswer(""); setSources([]); setProvider(""); setTorRouted(false);
     try {
       const response = await fetch("/api/search", {
         method: "POST",
@@ -41,6 +42,7 @@ export default function SearchPage() {
       setAnswer(data.answer || "");
       setSources(Array.isArray(data.sources) ? data.sources : []);
       setProvider(data.provider === "tavily" ? "tavily" : "gemini");
+      setTorRouted(data.privacy?.tor === true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر تنفيذ البحث.");
     } finally { setBusy(false); }
@@ -86,6 +88,7 @@ export default function SearchPage() {
       {answer && <article style={{ marginTop: 30, padding: "22px clamp(16px,3vw,28px)", border: "1px solid rgba(160,190,230,.15)", borderRadius: 18, background: "rgba(13,20,32,.92)" }}>
         <h2 style={{ marginTop: 0, fontSize: 20 }}>نتائج البحث</h2>
         <p style={{ color: "#91a1b8", fontSize: 12 }}>{provider === "tavily" ? "مصدر البحث: Tavily (احتياطي)" : "مصدر البحث: Gemini وGoogle Search"} · {sources.length} مصدر</p>
+        {torRouted && <p style={{ color: "#70dce8", fontSize: 12 }}>تم تمرير اتصال مزوّد البحث عبر بوابة Tor المضبوطة على الخادم.</p> }
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "12px 0 20px" }}>
           <button type="button" onClick={() => void copyResult()} style={{ padding: "9px 13px", borderRadius: 9, border: "1px solid rgba(112,220,232,.35)", background: "#102231", color: "#70dce8", cursor: "pointer" }}>نسخ النتائج</button>
           <button type="button" onClick={exportResult} style={{ padding: "9px 13px", borderRadius: 9, border: "1px solid rgba(112,220,232,.35)", background: "#102231", color: "#70dce8", cursor: "pointer" }}>تنزيل التقرير Markdown</button>
