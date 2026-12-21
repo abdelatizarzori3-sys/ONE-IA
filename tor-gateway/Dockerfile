@@ -9,4 +9,5 @@ COPY torrc /etc/tor/torrc
 RUN mkdir -p /var/lib/tor && chown -R debian-tor:debian-tor /var/lib/tor
 ENV NODE_ENV=production
 EXPOSE 8080
+USER debian-tor
 CMD ["sh", "-c", "tor -f /etc/tor/torrc & exec node server.js"]
