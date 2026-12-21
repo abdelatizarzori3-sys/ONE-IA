@@ -37,31 +37,14 @@ export default function Home() {
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
 
-  async function send(text = draft, sessionAlreadyVerified = false) {
+  async function send(text = draft) {
     const value = text.trim();
     if (!value || busy) return;
-    // Check the session for every normal message. The post-sign-in pending
-    // message can skip this duplicate read because submitAuth just verified it.
-    if (!sessionAlreadyVerified) {
-      try {
-        const { data: sessionData, error: sessionError } = await authClient.getSession();
-        if (sessionError || !sessionData?.user) {
-          setPendingMessage(value);
-          setAuthError("");
-          setAuthMode("signin");
-          setAuthOpen(true);
-          return;
-        }
-      } catch {
-        setPendingMessage(value);
-        setAuthError("");
-        setAuthMode("signin");
-        setAuthOpen(true);
-        return;
-      }
-    }
+    // Let the authenticated server endpoint be the source of truth.
+    // A client-side getSession() preflight can briefly report a stale session
+    // and incorrectly reopen the sign-in dialog even when the cookie is valid.
     const next: Message[] = [...messages, { role: "user", content: value }];
-    setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
+    setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
       const response = await fetch("/api/chat", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: next.slice(-16), conversationId, agentId }) });
       const responseText = await response.text();
@@ -73,8 +56,23 @@ export default function Home() {
           ? "أعاد الخادم استجابة غير مفهومة. حاول مرة أخرى."
           : `تعذر الاتصال بالخادم (HTTP ${response.status}).`);
       }
-      if (!response.ok) throw new Error(data.error || `تعذر الاتصال بـ ONE AI (HTTP ${response.status}).`);
-      if (typeof data.answer !== "string" || !data.answer.trim()) throw new Error("لم يصل رد صالح من ONE AI.");
+      if (response.status === 401) {
+        // Keep the unsent prompt and ask for sign-in only when the server
+        // confirms that this request has no authenticated session.
+        setPendingMessage(value);
+        setAuthError("");
+        setAuthMode("signin");
+        setAuthOpen(true);
+        return;
+      }
+      if (!response.ok) {
+        setMessages(next);
+        throw new Error(data.error || `تعذر الاتصال بـ ONE AI (HTTP ${response.status}).`);
+      }
+      if (typeof data.answer !== "string" || !data.answer.trim()) {
+        setMessages(next);
+        throw new Error("لم يصل رد صالح من ONE AI.");
+      }
       setConversationId(data.conversationId ?? conversationId);
       setMessages([...next, { role: "assistant", content: data.answer }]);
     } catch (e) {
@@ -96,7 +94,7 @@ export default function Home() {
       setAuthOpen(false);
       setAuthPassword("");
       setPendingMessage("");
-      if (messageToSend) await send(messageToSend, true);
+      if (messageToSend) await send(messageToSend);
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : (ar ? "تعذر إكمال تسجيل الدخول." : "Could not complete authentication."));
     } finally {
