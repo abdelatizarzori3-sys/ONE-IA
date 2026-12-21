@@ -23,7 +23,9 @@ export async function GET() {
     }
 
     // Vercel Connect owns provider credentials; tokens are never returned to the browser.
-    const token = await getToken("github/one-ai-github");
+    const token = await getToken("github/one-ai-github", {
+      subject: { type: "app" },
+    });
     const response = await fetch(
       "https://api.github.com/installation/repositories?per_page=30",
       {
