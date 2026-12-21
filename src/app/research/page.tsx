@@ -9,6 +9,7 @@ export default function ResearchPage() {
   const [query, setQuery] = useState("");
   const [report, setReport] = useState("");
   const [sources, setSources] = useState<Source[]>([]);
+  const [provider, setProvider] = useState<"gemini" | "tavily" | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -23,7 +24,7 @@ export default function ResearchPage() {
   async function runResearch(value: string) {
     const clean = value.trim();
     if (!clean || busy) return;
-    setBusy(true); setError(""); setReport(""); setSources([]);
+    setBusy(true); setError(""); setReport(""); setSources([]); setProvider("");
     try {
       const response = await fetch("/api/research", {
         method: "POST", credentials: "same-origin", cache: "no-store",
@@ -34,6 +35,7 @@ export default function ResearchPage() {
       if (!response.ok) throw new Error(data.error || "تعذر إكمال البحث العميق.");
       setReport(data.report || "");
       setSources(Array.isArray(data.sources) ? data.sources : []);
+      setProvider(data.provider === "tavily" ? "tavily" : "gemini");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إكمال البحث العميق.");
     } finally { setBusy(false); }
@@ -63,6 +65,7 @@ export default function ResearchPage() {
       {busy && <div role="status" style={{ color: "#91a1b8", marginTop: 24, lineHeight: 2 }}><p>يجري تنفيذ ثلاثة محاور بحث متوازية…</p><p>ثم تحليل النتائج وتجميع تقرير موحّد بالمصادر. قد يستغرق ذلك بعض الوقت.</p></div>}
       {report && <article style={{ marginTop: 30, padding: "22px clamp(16px,3vw,28px)", border: "1px solid rgba(160,190,230,.15)", borderRadius: 18, background: "rgba(13,20,32,.92)" }}>
         <h2 style={{ marginTop: 0, fontSize: 20 }}>التقرير البحثي</h2>
+        {provider && <p style={{ color: "#91a1b8", fontSize: 12, marginTop: 0 }}>{provider === "tavily" ? "تم استخدام مزود البحث الاحتياطي Tavily بعد تعذر المزود الأساسي." : "تم إعداد التقرير باستخدام Gemini وGoogle Search."}</p>}
         <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.9, color: "#d9e4f1" }}>{report}</div>
         {sources.length > 0 && <div style={{ borderTop: "1px solid rgba(160,190,230,.15)", marginTop: 24, paddingTop: 18 }}>
           <h3 style={{ fontSize: 14 }}>المصادر التي جرى الرجوع إليها</h3>
