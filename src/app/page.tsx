@@ -31,8 +31,6 @@ export default function Home() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [pendingMessage, setPendingMessage] = useState("");
-  // A successful sign-in authorizes only the one message currently waiting.
-  const authVerifiedForPending = useRef(false);
   const ar = language === "AR";
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => { const selected = new URLSearchParams(window.location.search).get("agent"); if (selected) setAgentId(selected); const savedLanguage = window.localStorage.getItem("one-ai-language"); const savedTheme = window.localStorage.getItem("one-ai-theme"); if (savedLanguage === "AR" || savedLanguage === "EN") setLanguage(savedLanguage); if (savedTheme === "light" || savedTheme === "dark") { setTheme(savedTheme); document.documentElement.classList.toggle("light-mode", savedTheme === "light"); } }, []);
@@ -42,15 +40,20 @@ export default function Home() {
   async function send(text = draft) {
     const value = text.trim();
     if (!value || busy) return;
-    if (!authVerifiedForPending.current) {
+    try {
+      const { data: sessionData, error: sessionError } = await authClient.getSession();
+      if (sessionError || !sessionData?.user) {
+        setPendingMessage(value);
+        setAuthError("");
+        setAuthOpen(true);
+        return;
+      }
+    } catch {
       setPendingMessage(value);
       setAuthError("");
-      setAuthMode("signin");
       setAuthOpen(true);
       return;
     }
-    // Consume the one-message authorization immediately; the next send asks again.
-    authVerifiedForPending.current = false;
     const next: Message[] = [...messages, { role: "user", content: value }];
     setMessages(next); setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
@@ -87,10 +90,7 @@ export default function Home() {
       setAuthOpen(false);
       setAuthPassword("");
       setPendingMessage("");
-      if (messageToSend) {
-        authVerifiedForPending.current = true;
-        await send(messageToSend);
-      }
+      if (messageToSend) await send(messageToSend);
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : (ar ? "تعذر إكمال تسجيل الدخول." : "Could not complete authentication."));
     } finally {
