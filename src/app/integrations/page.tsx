@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { authClient } from "@/lib/auth/client";
 
 type ProviderStatus = {
   state: "checking" | "connected" | "needs_setup" | "error";
@@ -50,16 +49,13 @@ export default function IntegrationsPage() {
       }
     }
 
-    authClient.getSession().then(({ data, error }) => {
-      if (error || !data?.user) {
-        window.location.replace("/auth/sign-in");
-        return;
-      }
-      void Promise.all([
-        checkProvider("github", "/api/integrations/github/repositories"),
-        checkProvider("vercel", "/api/integrations/vercel/projects"),
-      ]).finally(() => { if (active) setChecking(false); });
-    }).catch(() => window.location.replace("/auth/sign-in"));
+    // The existing server middleware protects this page. Do not add a
+    // second client-side session redirect here: a transient session-read
+    // failure must not send an already authenticated user back to sign-in.
+    void Promise.all([
+      checkProvider("github", "/api/integrations/github/repositories"),
+      checkProvider("vercel", "/api/integrations/vercel/projects"),
+    ]).finally(() => { if (active) setChecking(false); });
 
     return () => { active = false; };
   }, []);
@@ -74,7 +70,7 @@ export default function IntegrationsPage() {
         <p style={{ color: "#70dce8", letterSpacing: 2, fontSize: 11, fontWeight: 700 }}>WEB ACTIONS & CONNECTORS</p>
         <h1 style={{ fontSize: "clamp(30px,5vw,46px)", margin: "10px 0" }}>التطبيقات المتصلة</h1>
         <p style={{ color: "#91a1b8", maxWidth: 720, lineHeight: 1.9 }}>مركز موحّد لربط ONE AI بخدمات التطوير والاستضافة. تُفحص اتصالات GitHub وVercel من الخادم مباشرة؛ ولا نعرض أي رمز وصول أو مفتاح سري في المتصفح.</p>
-        {checking && <p role="status" style={{ color: "#91a1b8" }}>جارٍ التحقق من الجلسة والاتصالات…</p>}
+        {checking && <p role="status" style={{ color: "#91a1b8" }}>جارٍ فحص الاتصالات…</p>}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,240px),1fr))", gap: 16, marginTop: 30 }}>
           {services.map(service => {
             const status = statuses[service.key] || { state: "needs_setup" as const, detail: "لم يتم إعداد فحص لهذا الموصل بعد." };
