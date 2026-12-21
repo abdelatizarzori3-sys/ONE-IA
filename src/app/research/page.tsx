@@ -88,6 +88,7 @@ export default function ResearchPage() {
           <button type="button" onClick={exportReport} style={{ padding: "9px 13px", borderRadius: 9, border: "1px solid rgba(112,220,232,.35)", background: "#102231", color: "#70dce8", cursor: "pointer" }}>تنزيل التقرير Markdown</button>
         </div>
         {provider && <p style={{ color: "#91a1b8", fontSize: 12, marginTop: 0 }}>{provider === "tavily" ? "تم استخدام مزود البحث الاحتياطي Tavily بعد تعذر المزود الأساسي." : "تم إعداد التقرير باستخدام Gemini وGoogle Search."}</p>}
+        {torRouted && <p style={{ color: "#70dce8", fontSize: 12 }}>تم تمرير اتصالات مزوّد البحث عبر بوابة Tor المضبوطة على الخادم.</p>}
         <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.9, color: "#d9e4f1" }}>{report}</div>
         {sources.length > 0 && <div style={{ borderTop: "1px solid rgba(160,190,230,.15)", marginTop: 24, paddingTop: 18 }}>
           <h3 style={{ fontSize: 14 }}>المصادر التي جرى الرجوع إليها</h3>
