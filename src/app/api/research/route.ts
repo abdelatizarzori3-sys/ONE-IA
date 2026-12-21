@@ -64,14 +64,14 @@ export async function POST(request: NextRequest) {
       if (!sourceMap.has(source.url)) sourceMap.set(source.url, source);
     }
     const sources = Array.from(sourceMap.values()).slice(0, 15);
-    const researchNotes = findings.map((item, index) => `محور البحث ${index + 1}:\\n${item.text}`).join("\\n\\n");
+    const researchNotes = findings.map((item, index) => `محور البحث ${index + 1}:\n${item.text}`).join("\n\n");
     const synthesisResponse = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: `أنت محلل بحثي. اكتب تقريراً عربياً منظماً وعميقاً عن الموضوع التالي: "${query}". اعتمد حصراً على ملاحظات البحث المرفقة، ولا تضف حقائق غير مدعومة. وضّح ما هو مؤكد وما هو غير محسوم، واذكر التواريخ والأرقام كما وردت. استخدم العناوين التالية عند ملاءمتها: ملخص تنفيذي، الخلفية والسياق، النتائج الرئيسية، التطورات والبيانات، مقارنة وجهات النظر، المخاطر والقيود، الخلاصة. أشر إلى المصادر بأرقام [1] و[2] عند الاستفادة منها وفق قائمة المصادر التي ستُعرض منفصلة.\\n\\nملاحظات البحث:\\n${researchNotes.slice(0, 18000)}\\n\\nقائمة المصادر:\\n${sources.map((source, index) => `[${index + 1}] ${source.title} — ${source.url}`).join("\\n")}` }] }],
+          contents: [{ role: "user", parts: [{ text: `أنت محلل بحثي. اكتب تقريراً عربياً منظماً وعميقاً عن الموضوع التالي: "${query}". اعتمد حصراً على ملاحظات البحث المرفقة، ولا تضف حقائق غير مدعومة. وضّح ما هو مؤكد وما هو غير محسوم، واذكر التواريخ والأرقام كما وردت. استخدم العناوين التالية عند ملاءمتها: ملخص تنفيذي، الخلفية والسياق، النتائج الرئيسية، التطورات والبيانات، مقارنة وجهات النظر، المخاطر والقيود، الخلاصة. أشر إلى المصادر بأرقام [1] و[2] عند الاستفادة منها وفق قائمة المصادر التي ستُعرض منفصلة.\n\nملاحظات البحث:\n${researchNotes.slice(0, 18000)}\n\nقائمة المصادر:\n${sources.map((source, index) => `[${index + 1}] ${source.title} — ${source.url}`).join("\n")}` }] }],
           generationConfig: { temperature: 0.2, maxOutputTokens: 5000 }
         }),
         signal: AbortSignal.timeout(26000)
