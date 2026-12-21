@@ -11,9 +11,9 @@
 
 ### Web search and deep research
 
-Set `GEMINI_API_KEY` in Vercel for Preview first, then Production only after validating the Preview deployment. Optional model override: `WEB_SEARCH_MODEL` (default: `gemini-3.5-flash-lite`).
+Set `GEMINI_API_KEY` in Vercel for Preview first. Optional model override: `WEB_SEARCH_MODEL` (default: `gemini-3.5-flash-lite`). For deep-research resilience, optionally set `TAVILY_API_KEY` as a separate fallback credential. Keep both credentials server-side in Vercel; never commit them.
 
-The search routes require a signed-in user and call Google Gemini with Google Search grounding. The result includes citations/URLs returned by the provider. Research is not a crawler of every private or unindexed database.
+The routes require a signed-in user. `/search` continues to use Google Gemini with Google Search grounding. `/research` first runs its three Gemini research stages and synthesis; if Gemini is unavailable, rate-limited, or over quota, it runs three independent Tavily searches and returns a clearly labeled fallback report with source links. The Tavily fallback uses Tavily's generated answers and search-result snippets; it is not identical to Google Search grounding and may have different coverage. Research is not a crawler of every private or unindexed database.
 
 ### GitHub actions
 
