@@ -1,30 +1,4 @@
-import { fetch as undiciFetch, ProxyAgent } from "undici";
-
-let torAgent: ProxyAgent | undefined;
-
-function getTorAgent(): ProxyAgent {
-  if (torAgent) return torAgent;
-
-  const rawProxyUrl = process.env.TOR_HTTP_PROXY_URL;
-  if (!rawProxyUrl) throw new Error("TOR_HTTP_PROXY_URL is not configured");
-
-  let proxyUrl: URL;
-  try {
-    proxyUrl = new URL(rawProxyUrl);
-  } catch {
-    throw new Error("TOR_HTTP_PROXY_URL must be a valid HTTPS proxy URL");
-  }
-
-  // Require TLS to the remote proxy. Credentials stay server-side in Vercel env vars.
-  if (proxyUrl.protocol !== "https:" || !proxyUrl.hostname || proxyUrl.hostname === "localhost" ||
-      proxyUrl.hostname.endsWith(".localhost") || proxyUrl.hostname === "127.0.0.1" ||
-      proxyUrl.hostname === "::1") {
-    throw new Error("TOR_HTTP_PROXY_URL must use a remote HTTPS proxy endpoint");
-  }
-
-  torAgent = new ProxyAgent(proxyUrl.toString());
-  return torAgent;
-}
+const ALLOWED_HOSTS = new Set(["api.tavily.com", "generativelanguage.googleapis.com"]);
 
 export function isTorEnabled(): boolean {
   return process.env.TOR_ENABLED === "true";
@@ -32,7 +6,7 @@ export function isTorEnabled(): boolean {
 
 export function getTorConfigurationStatus() {
   const enabled = isTorEnabled();
-  const configured = Boolean(process.env.TOR_HTTP_PROXY_URL);
+  const configured = Boolean(process.env.TOR_GATEWAY_URL && process.env.TOR_GATEWAY_TOKEN);
   return {
     enabled,
     configured,
@@ -41,15 +15,24 @@ export function getTorConfigurationStatus() {
     message: !enabled
       ? "Tor mode is disabled."
       : !configured
-        ? "Tor mode is enabled but TOR_HTTP_PROXY_URL is missing."
-        : "Tor proxy is configured; a live connection has not yet been verified."
+        ? "Tor mode is enabled but gateway URL/token is missing."
+        : "Tor gateway credentials are configured; a live Tor circuit has not yet been verified."
   };
 }
 
+function encodeBody(body: BodyInit | null | undefined): string | undefined {
+  if (body == null) return undefined;
+  if (typeof body === "string") return Buffer.from(body, "utf8").toString("base64");
+  if (body instanceof URLSearchParams) return Buffer.from(body.toString(), "utf8").toString("base64");
+  if (body instanceof ArrayBuffer) return Buffer.from(body).toString("base64");
+  if (ArrayBuffer.isView(body)) return Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString("base64");
+  throw new Error("Tor gateway supports string and binary request bodies only");
+}
+
 /**
- * Sends provider API traffic through a configured HTTPS CONNECT gateway that
- * forwards connections into Tor. When Tor mode is enabled, failures are
- * surfaced instead of silently falling back to a direct connection.
+ * Relays approved provider API requests through the authenticated Tor gateway.
+ * When Tor is enabled, missing configuration or gateway failure is fail-closed:
+ * the request is never retried directly.
  */
 export async function fetchExternal(
   input: string | URL,
@@ -58,14 +41,57 @@ export async function fetchExternal(
   if (!isTorEnabled()) return fetch(input, init);
 
   const target = new URL(input.toString());
-  if (target.protocol !== "https:") {
-    throw new Error("Tor mode only permits HTTPS provider requests");
+  if (target.protocol !== "https:" || !ALLOWED_HOSTS.has(target.hostname)) {
+    throw new Error("Tor mode only permits approved HTTPS search-provider endpoints");
   }
 
-  const response = await undiciFetch(target, {
-    ...init,
-    dispatcher: getTorAgent()
-  } as Parameters<typeof undiciFetch>[1]);
+  const gatewayUrl = process.env.TOR_GATEWAY_URL;
+  const gatewayToken = process.env.TOR_GATEWAY_TOKEN;
+  if (!gatewayUrl || !gatewayToken) {
+    throw new Error("Tor gateway is enabled but not configured");
+  }
 
-  return response as unknown as Response;
+  const gateway = new URL("/relay", gatewayUrl);
+  if (gateway.protocol !== "https:") {
+    throw new Error("TOR_GATEWAY_URL must use HTTPS");
+  }
+
+  const headers: Record<string, string> = {};
+  new Headers(init?.headers).forEach((value, key) => {
+    if (["content-type", "authorization", "x-goog-api-key"].includes(key.toLowerCase())) {
+      headers[key.toLowerCase()] = value;
+    }
+  });
+
+  const relayResponse = await fetch(gateway, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${gatewayToken}`
+    },
+    body: JSON.stringify({
+      url: target.toString(),
+      method: init?.method || "GET",
+      headers,
+      body: encodeBody(init?.body)
+    }),
+    cache: "no-store"
+  });
+
+  const payload = await relayResponse.json() as {
+    status?: number;
+    headers?: Record<string, string>;
+    body?: string;
+    error?: string;
+    message?: string;
+  };
+
+  if (!relayResponse.ok || typeof payload.body !== "string" || typeof payload.status !== "number") {
+    throw new Error(payload.message || payload.error || `Tor gateway failed with HTTP ${relayResponse.status}`);
+  }
+
+  return new Response(Buffer.from(payload.body, "base64"), {
+    status: payload.status,
+    headers: payload.headers || {}
+  });
 }
