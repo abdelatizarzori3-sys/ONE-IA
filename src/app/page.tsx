@@ -37,7 +37,7 @@ export default function Home() {
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
 
-  async function send(text = draft, sessionAlreadyVerified = false) {
+  async function send(text = draft) {
     const value = text.trim();
     if (!value || busy) return;
     // Let the authenticated server endpoint be the source of truth.
@@ -94,7 +94,7 @@ export default function Home() {
       setAuthOpen(false);
       setAuthPassword("");
       setPendingMessage("");
-      if (messageToSend) await send(messageToSend, true);
+      if (messageToSend) await send(messageToSend);
     } catch (cause) {
       setAuthError(cause instanceof Error ? cause.message : (ar ? "تعذر إكمال تسجيل الدخول." : "Could not complete authentication."));
     } finally {
