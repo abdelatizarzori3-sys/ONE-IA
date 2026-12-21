@@ -28,7 +28,11 @@ Configured in Vercel for Preview and Production:
 - `DATABASE_URL`
 - `NEON_AUTH_BASE_URL`
 - `NEON_AUTH_COOKIE_SECRET`
-- `GROQ_API_KEY` (the current value has been rejected by Groq with HTTP 401; replace it in Vercel before chat responses can work)
+- `GROQ_API_KEY` (required for chat responses)
+- `GEMINI_API_KEY` (primary provider for live web search and deep research)
+- `TAVILY_API_KEY` (optional fallback for deep research when Gemini is unavailable or over quota)
+
+GitHub execution uses the Vercel Connect provider `github/one-ai-github`. Its GitHub App installation must be granted repository Contents (read/write) and Pull requests (read/write) permissions for each target repository.
 
 Never commit secret values to this repository.
 
@@ -36,7 +40,11 @@ Never commit secret values to this repository.
 
 - A real sign-up / sign-in / sign-out browser session test is still required.
 - Chat responses depend on a valid Groq API key; the current configured key is invalid.
-- Web search, deep research, binary/PDF/Office/image uploads, external app connections, billing, subscription management, and admin console are not implemented yet.
+- Web search and multi-stage deep research pages are implemented at `/search` and `/research`. Live web search at `/search` still uses `GEMINI_API_KEY`; deep research at `/research` can fall back to `TAVILY_API_KEY` when Gemini fails.
+- A unified web and execution workspace is available at `/execution`, with GitHub repository listing, branch creation, file commits, and Pull Request creation for repositories accessible to the installed GitHub App.
+- Creating brand-new GitHub repositories requires a separate user-authorized OAuth flow; it is not enabled by the current installation-token connector.
+- Deep research covers indexed/public web sources. Private databases and login-protected content require explicit provider connections and user authorization; no access-control bypass is provided.
+- Binary/PDF/Office/image uploads, billing, subscription management, and admin console are not implemented yet.
 - Personal agent management is implemented; agent execution depends on the chat provider being available.
 - No Android application/package is included in this repository.
 
