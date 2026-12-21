@@ -42,8 +42,8 @@ export default function ResearchPage() {
   }
 
   function exportReport() {
-    const sourceList = sources.map((source, index) => `\\n${index + 1}. [${source.title || source.url}](${source.url})`).join("");
-    const content = `# تقرير البحث العميق: ${query}\\n\\n${report}\\n\\n## المصادر${sourceList || "\\nلا توجد روابط مصادر مباشرة."}`;
+    const sourceList = sources.map((source, index) => `\n${index + 1}. [${source.title || source.url}](${source.url})`).join("");
+    const content = `# تقرير البحث العميق: ${query}\n\n${report}\n\n## المصادر${sourceList || "\nلا توجد روابط مصادر مباشرة."}`;
     const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -52,8 +52,8 @@ export default function ResearchPage() {
   }
 
   async function copyReport() {
-    const sourceList = sources.map(source => `\\n- ${source.title || source.url}: ${source.url}`).join("");
-    await navigator.clipboard.writeText(`${report}\\n\\nالمصادر:${sourceList}`);
+    const sourceList = sources.map(source => `\n- ${source.title || source.url}: ${source.url}`).join("");
+    await navigator.clipboard.writeText(`${report}\n\nالمصادر:${sourceList}`);
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
