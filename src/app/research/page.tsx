@@ -8,7 +8,7 @@ type Source = { title: string; url: string };
 export default function ResearchPage() {
   const [query, setQuery] = useState("");
   const [report, setReport] = useState("");
-  const [sources, setSources] = useState<Source[]>([]);
+  const [sources, setSources] = useState<Source[]>([]);\n  const [provider, setProvider] = useState<"gemini" | "tavily" | "">("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -23,7 +23,7 @@ export default function ResearchPage() {
   async function runResearch(value: string) {
     const clean = value.trim();
     if (!clean || busy) return;
-    setBusy(true); setError(""); setReport(""); setSources([]);
+    setBusy(true); setError(""); setReport(""); setSources([]); setProvider("");
     try {
       const response = await fetch("/api/research", {
         method: "POST", credentials: "same-origin", cache: "no-store",
@@ -62,7 +62,7 @@ export default function ResearchPage() {
       {error && <p role="alert" style={{ color: "#ffaaaa", padding: 14, borderRadius: 10, background: "#351a24", marginTop: 20 }}>{error}</p>}
       {busy && <div role="status" style={{ color: "#91a1b8", marginTop: 24, lineHeight: 2 }}><p>يجري تنفيذ ثلاثة محاور بحث متوازية…</p><p>ثم تحليل النتائج وتجميع تقرير موحّد بالمصادر. قد يستغرق ذلك بعض الوقت.</p></div>}
       {report && <article style={{ marginTop: 30, padding: "22px clamp(16px,3vw,28px)", border: "1px solid rgba(160,190,230,.15)", borderRadius: 18, background: "rgba(13,20,32,.92)" }}>
-        <h2 style={{ marginTop: 0, fontSize: 20 }}>التقرير البحثي</h2>
+        <h2 style={{ marginTop: 0, fontSize: 20 }}>التقرير البحثي</h2>\n        {provider && <p style={{ color: "#91a1b8", fontSize: 12, marginTop: 0 }}>{provider === "tavily" ? "تم استخدام مزود البحث الاحتياطي Tavily بعد تعذر المزود الأساسي." : "تم إعداد التقرير باستخدام Gemini وGoogle Search."}</p>}
         <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.9, color: "#d9e4f1" }}>{report}</div>
         {sources.length > 0 && <div style={{ borderTop: "1px solid rgba(160,190,230,.15)", marginTop: 24, paddingTop: 18 }}>
           <h3 style={{ fontSize: 14 }}>المصادر التي جرى الرجوع إليها</h3>
