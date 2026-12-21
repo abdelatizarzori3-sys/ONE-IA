@@ -12,9 +12,34 @@ function send(res, status, body, headers = {}) {
   res.end(JSON.stringify(body));
 }
 
+async function verifyTorCircuit() {
+  return new Promise((resolve, reject) => {
+    const request = https.get("https://check.torproject.org/api/ip", { agent, timeout: 15000 }, response => {
+      const chunks = [];
+      response.on("data", chunk => chunks.push(chunk));
+      response.on("end", () => {
+        try {
+          const result = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          if (response.statusCode === 200 && result.IsTor === true) resolve(true);
+          else reject(new Error("Tor exit verification returned a non-Tor connection"));
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    request.on("timeout", () => request.destroy(new Error("Tor circuit verification timed out")));
+    request.on("error", reject);
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/health") {
-    return send(res, 200, { ok: true, tor: "gateway-ready" });
+    try {
+      await verifyTorCircuit();
+      return send(res, 200, { ok: true, tor: "verified" });
+    } catch {
+      return send(res, 503, { ok: false, tor: "not-verified" });
+    }
   }
   if (req.method !== "POST" || req.url !== "/relay") {
     return send(res, 404, { error: "not_found" });
@@ -32,7 +57,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const input = JSON.parse(raw);
     const target = new URL(input.url);
-    if (target.protocol !== "https:" || !allowedHosts.has(target.hostname)) {
+    if (target.protocol !== "https:" || !allowedHosts.has(target.hostname) || (target.port && target.port !== "443")) {
       return send(res, 403, { error: "destination_not_allowed" });
     }
     if (!["GET", "POST"].includes(input.method)) {
