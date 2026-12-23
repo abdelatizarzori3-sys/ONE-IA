@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizePublicHttpsOrigin } from "../src/lib/security/public-site-url.ts";
+import {
+  normalizePublicHttpsOrigin,
+  isMissingAuthorizedSitesTable
+} from "../src/lib/security/public-site-url.ts";
 
 test("normalizes a public HTTPS URL to its origin", () => {
   assert.equal(normalizePublicHttpsOrigin("https://example.com/path?q=1"), "https://example.com");
@@ -30,4 +33,11 @@ test("rejects malformed, empty, and oversized input", () => {
   assert.equal(normalizePublicHttpsOrigin(""), null);
   assert.equal(normalizePublicHttpsOrigin("https://"), null);
   assert.equal(normalizePublicHttpsOrigin("x".repeat(2049)), null);
+});
+
+test("detects a missing delegation table without treating other errors as schema state", () => {
+  assert.equal(isMissingAuthorizedSitesTable({ code: "42P01" }), true);
+  assert.equal(isMissingAuthorizedSitesTable({ message: 'relation "authorized_sites" does not exist' }), true);
+  assert.equal(isMissingAuthorizedSitesTable({ code: "23505", message: "duplicate key" }), false);
+  assert.equal(isMissingAuthorizedSitesTable(new Error("network unavailable")), false);
 });
