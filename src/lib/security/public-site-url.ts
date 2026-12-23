@@ -35,3 +35,12 @@ export function normalizePublicHttpsOrigin(raw: string): string | null {
 
   return parsed.origin;
 }
+
+/** Detect the expected not-yet-provisioned table without running DDL. */
+export function isMissingAuthorizedSitesTable(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  return candidate.code === "42P01" ||
+    (typeof candidate.message === "string" &&
+      candidate.message.includes('relation "authorized_sites" does not exist'));
+}
