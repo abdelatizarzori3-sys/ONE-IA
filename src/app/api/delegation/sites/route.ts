@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { auth } from "@/lib/auth/server";
+import { normalizePublicHttpsOrigin } from "@/lib/security/public-site-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -55,19 +56,13 @@ export async function POST(request: NextRequest) {
     const permissions = Array.isArray(body?.permissions)
       ? [...new Set(body.permissions.filter((item: unknown): item is string => typeof item === "string" && ALLOWED.has(item)))]
       : [];
-    if (!raw || raw.length > 2048 || !label || permissions.length === 0) {
+    if (!raw || !label || permissions.length === 0) {
       return NextResponse.json({ error: "أدخل رابط الموقع واسماً وحدد صلاحية واحدة على الأقل." }, { status: 400 });
     }
-    let parsed: URL;
-    try { parsed = new URL(raw.includes("://") ? raw : `https://${raw}`); }
-    catch { return NextResponse.json({ error: "رابط الموقع غير صالح." }, { status: 400 }); }
-    const host = parsed.hostname.toLowerCase();
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password ||
-        host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-        /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) {
+    const origin = normalizePublicHttpsOrigin(raw);
+    if (!origin) {
       return NextResponse.json({ error: "يسمح فقط بمواقع عامة تستخدم HTTPS، دون عناوين محلية أو بيانات دخول في الرابط." }, { status: 400 });
     }
-    const origin = parsed.origin;
     await ensureTable();
     const rows = await sql()`
       INSERT INTO authorized_sites (user_id, origin, label, permissions)
@@ -88,7 +83,7 @@ export async function DELETE(request: NextRequest) {
     const user = await currentUser();
     if (!user) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
     const id = request.nextUrl.searchParams.get("id");
-    if (!id || !/^\d+$/.test(id)) return NextResponse.json({ error: "معرّف التفويض غير صالح." }, { status: 400 });
+    if (!id || !/^\\d+$/.test(id)) return NextResponse.json({ error: "معرّف التفويض غير صالح." }, { status: 400 });
     await ensureTable();
     const rows = await sql()`DELETE FROM authorized_sites WHERE id = ${id} AND user_id = ${user.id} RETURNING id`;
     if (!rows.length) return NextResponse.json({ error: "لم يتم العثور على التفويض." }, { status: 404 });
