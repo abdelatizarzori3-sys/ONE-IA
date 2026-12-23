@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { neon } from "@neondatabase/serverless";
 import { auth } from "@/lib/auth/server";
-import { normalizePublicHttpsOrigin } from "@/lib/security/public-site-url";
+import {
+  isMissingAuthorizedSitesTable,
+  normalizePublicHttpsOrigin,
+} from "@/lib/security/public-site-url";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,19 +12,11 @@ export const dynamic = "force-dynamic";
 const ALLOWED = new Set(["read", "create", "edit", "publish"]);
 const sql = () => neon(process.env.DATABASE_URL!);
 
-async function ensureTable() {
-  await sql()`
-    CREATE TABLE IF NOT EXISTS authorized_sites (
-      id BIGSERIAL PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      origin TEXT NOT NULL,
-      label TEXT NOT NULL,
-      permissions JSONB NOT NULL DEFAULT '["read"]'::jsonb,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      UNIQUE(user_id, origin)
-    )
-  `;
+function unavailableSchema() {
+  return NextResponse.json(
+    { error: "ميزة تفويض المواقع غير مهيأة بعد. يلزم ترحيل قاعدة بيانات معتمد؛ لم يجرِ التطبيق أي تغيير تلقائي على المخطط." },
+    { status: 503, headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 async function currentUser() {
@@ -33,7 +28,6 @@ export async function GET() {
   try {
     const user = await currentUser();
     if (!user) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
-    await ensureTable();
     const sites = await sql()`
       SELECT id::text, origin, label, permissions, created_at, updated_at
       FROM authorized_sites WHERE user_id = ${user.id}
@@ -41,6 +35,7 @@ export async function GET() {
     `;
     return NextResponse.json({ sites }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    if (isMissingAuthorizedSitesTable(error)) return unavailableSchema();
     console.error("Authorized sites read failed:", error instanceof Error ? error.message : "unknown");
     return NextResponse.json({ error: "تعذر تحميل المواقع المصرّح بها." }, { status: 500 });
   }
@@ -63,7 +58,6 @@ export async function POST(request: NextRequest) {
     if (!origin) {
       return NextResponse.json({ error: "يسمح فقط بمواقع عامة تستخدم HTTPS، دون عناوين محلية أو بيانات دخول في الرابط." }, { status: 400 });
     }
-    await ensureTable();
     const rows = await sql()`
       INSERT INTO authorized_sites (user_id, origin, label, permissions)
       VALUES (${user.id}, ${origin}, ${label}, ${JSON.stringify(permissions)}::jsonb)
@@ -73,6 +67,7 @@ export async function POST(request: NextRequest) {
     `;
     return NextResponse.json({ site: rows[0] }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    if (isMissingAuthorizedSitesTable(error)) return unavailableSchema();
     console.error("Authorized site save failed:", error instanceof Error ? error.message : "unknown");
     return NextResponse.json({ error: "تعذر حفظ التفويض." }, { status: 500 });
   }
@@ -84,11 +79,11 @@ export async function DELETE(request: NextRequest) {
     if (!user) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
     const id = request.nextUrl.searchParams.get("id");
     if (!id || !/^\d+$/.test(id)) return NextResponse.json({ error: "معرّف التفويض غير صالح." }, { status: 400 });
-    await ensureTable();
     const rows = await sql()`DELETE FROM authorized_sites WHERE id = ${id} AND user_id = ${user.id} RETURNING id`;
     if (!rows.length) return NextResponse.json({ error: "لم يتم العثور على التفويض." }, { status: 404 });
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (isMissingAuthorizedSitesTable(error)) return unavailableSchema();
     console.error("Authorized site revoke failed:", error instanceof Error ? error.message : "unknown");
     return NextResponse.json({ error: "تعذر إلغاء التفويض." }, { status: 500 });
   }
