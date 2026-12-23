@@ -83,7 +83,7 @@ export async function DELETE(request: NextRequest) {
     const user = await currentUser();
     if (!user) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
     const id = request.nextUrl.searchParams.get("id");
-    if (!id || !/^\\d+$/.test(id)) return NextResponse.json({ error: "معرّف التفويض غير صالح." }, { status: 400 });
+    if (!id || !/^\d+$/.test(id)) return NextResponse.json({ error: "معرّف التفويض غير صالح." }, { status: 400 });
     await ensureTable();
     const rows = await sql()`DELETE FROM authorized_sites WHERE id = ${id} AND user_id = ${user.id} RETURNING id`;
     if (!rows.length) return NextResponse.json({ error: "لم يتم العثور على التفويض." }, { status: 404 });
