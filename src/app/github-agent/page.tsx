@@ -152,7 +152,7 @@ export default function GitHubAgentPage() {
           <input value={base} onChange={event => setBase(event.target.value)} style={field} placeholder="main"/>
         </label>
         <label style={{ display: "grid", gap: 7, color: "#aebed0", fontSize: 13 }}>ما المهمة التي تريد من ONE AI تنفيذها؟
-          <textarea value={task} onChange={event => { setTask(event.target.value); setProposal(null); }} rows={5} maxLength={5000} style={{ ...field, resize: "vertical" }} placeholder="مثال: افحص تسجيل الدخول وأصلح مشكلة Invalid origin دون تغيير المصادقة أو حذف الوظائف…"/>
+          <textarea value={task} onChange={event => { setTask(event.target.value); setProposal(null); }} rows={5} maxLength={2000} style={{ ...field, resize: "vertical" }} placeholder="مثال: افحص تسجيل الدخول وأصلح مشكلة Invalid origin دون تغيير المصادقة أو حذف الوظائف…"/>
         </label>
         <button type="button" disabled={loading || applying || !repo || !task.trim()} onClick={() => void analyze()} style={{ ...button, justifySelf: "start", opacity: loading || applying || !repo || !task.trim() ? .6 : 1 }}>{loading ? "جارٍ الفحص والتحليل…" : "افحص المهمة وضع خطة تنفيذ"}</button>
         {status && <p role="status" style={{ color: "#9de8c5", background: "rgba(35,120,85,.14)", padding: 12, borderRadius: 9, lineHeight: 1.8 }}>{status}</p>}
