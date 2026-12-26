@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
       try {
         const findings = await Promise.all(angles.map(angle => groundedSearch(geminiKey, model, query, angle, asOfDate)));
         const sources = prepareResearchSources(findings, 18, now);
-        const researchNotes = findings.map((item, index) => `محور البحث ${index + 1}:\n${item.text}`).join("\n\n");
+        const researchNotes = findings.map((item, index) => `محور البحث ${index + 1}:\n${sanitizeFuturePublicationClaims(item.text, asOfDate)}`).join("\n\n");
         const sourceNotes = sources.map((source, index) => `[${index + 1}] ${source.title} — ${source.url}`).join("\n");
         const synthesisResponse = await fetchExternal(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
