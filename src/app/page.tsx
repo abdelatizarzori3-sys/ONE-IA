@@ -5,7 +5,7 @@ import { authClient } from "@/lib/auth/client";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Conversation = { id: string; title: string; updated_at: string };
-type Agent = { id: string; name: string };
+type Agent = { id: string; name: string; description?: string };
 const prompts = ["Research a topic in depth", "Write a professional email", "Build and debug code", "Plan my next project"];
 
 export default function Home() {
@@ -47,6 +47,17 @@ export default function Home() {
           const agent = (data.agents || []).find((item: Agent) => item.id === selected);
           if (!agent) throw new Error(ar ? "الوكيل المحدد غير موجود في حسابك." : "The selected agent was not found in your account.");
           setAgentName(agent.name);
+          setConversationId(null);
+          const isArabic = window.localStorage.getItem("one-ai-language") === "AR";
+          const specialty = typeof agent.description === "string" && agent.description.trim()
+            ? agent.description.trim()
+            : agent.name;
+          const introduction = isArabic
+            ? `مرحباً! أنا ${agent.name}، وكيلك المتخصص في: ${specialty}.\\n\\nأستطيع مساعدتك في فهم التحديات المرتبطة بهذا المجال، وتحليل المشكلة، واقتراح حلول عملية، وشرح خطوات تنفيذها ومراجعة النتائج معك.\\n\\nابدأ بطرح سؤالك أو وصف المشكلة، وسأتعامل معها من منظور اختصاصي.`
+            : `Hello! I'm ${agent.name}, your specialist for: ${specialty}.\\n\\nI can help you understand challenges in this field, analyze problems, propose practical solutions, explain implementation steps, and review the results with you.\\n\\nAsk a question or describe the problem, and I'll approach it from this specialist perspective.`;
+          setMessages([{ role: "assistant", content: introduction }]);
+          setDraft("");
+          setError("");
         })
         .catch(error => setError(error instanceof Error ? error.message : "Could not load selected agent."));
     }
