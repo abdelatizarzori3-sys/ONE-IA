@@ -14,7 +14,9 @@ const BLOCKED_PATHS = [
   /(^|\/)(?:prisma|migrations?)(\/|$)/i, /(^|\/)(?:auth|authentication|security)(\/|$)/i,
   /(^|\/)src\/lib\/auth(\/|$)/i, /(^|\/)src\/app\/api\/chat\/route\.ts$/i,
   /(^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/i,
-  /^\.github\/workflows\//i
+  /^\.github\/workflows\//i,
+  /(^|\/)(?:\.env(?:\..*)?|secrets?|credentials?|certs?|private[-_]?keys?)(\/|$)/i,
+  /(^|\/)(?:[^/]*(?:secret|credential|private[-_]?key|service[-_]?account|firebase.*admin)[^/]*|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|\.npmrc|\.netrc|\.pem|\.key|\.p12|\.pfx|\.keystore|\.jks)$/i
 ];
 
 async function github(token: string, path: string, init?: RequestInit) {
