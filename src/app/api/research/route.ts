@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { fetchExternal, isTorEnabled } from "@/lib/privacy/tor";
-import { buildTavilyReport, prepareResearchSources, type ResearchFinding, type ResearchSource } from "@/lib/research/quality";
+import { buildTavilyReport, prepareResearchSources, sanitizeFuturePublicationClaims, type ResearchFinding, type ResearchSource } from "@/lib/research/quality";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
         );
         const finalData = await synthesisResponse.json().catch(() => ({}));
         if (!synthesisResponse.ok) throw new Error(finalData?.error?.message || `Gemini synthesis failed (${synthesisResponse.status})`);
-        const report = finalData?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "").join("") || "";
+        const rawReport = finalData?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "").join("") || "";\n        const report = sanitizeFuturePublicationClaims(rawReport, asOfDate);
         if (!report.trim()) throw new Error("Gemini returned no final report");
         return NextResponse.json({ report, sources, model, provider: "gemini", researchStages: 3, asOfDate, privacy: { tor: isTorEnabled() } });
       } catch (error) {
