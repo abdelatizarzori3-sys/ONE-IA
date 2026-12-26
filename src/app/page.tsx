@@ -10,7 +10,8 @@ const prompts = ["Research a topic in depth", "Write a professional email", "Bui
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
-  const [agentId, setAgentId] = useState<string | null>(null);\n  const [agentName, setAgentName] = useState<string>("");
+  const [agentId, setAgentId] = useState<string | null>(null);
+  const [agentName, setAgentName] = useState<string>("");
   const [history, setHistory] = useState<Conversation[]>([]);
   const [historyQuery, setHistoryQuery] = useState("");
   const [draft, setDraft] = useState("");
