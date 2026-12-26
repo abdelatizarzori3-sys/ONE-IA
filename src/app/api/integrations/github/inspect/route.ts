@@ -9,7 +9,7 @@ export const maxDuration = 45;
 const OWNER = "abdelatizarzori3-sys";
 const API = "https://api.github.com";
 const MAX_FILES = 10;
-const MAX_TOTAL_CHARS = 52000;
+const MAX_TOTAL_CHARS = 6500;
 const TEXT_FILE = /\.(tsx?|jsx?|mjs|cjs|json|md|yml|yaml|toml|css|scss|html|sql|prisma|py|go|rs|sh|txt)$/i;
 
 function validRepo(value: unknown): value is string {
