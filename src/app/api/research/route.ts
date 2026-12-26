@@ -137,7 +137,7 @@ export async function POST(request: NextRequest) {
     if (tavilyKey) {
       try {
         const findings = await Promise.all(angles.map(angle => tavilySearch(tavilyKey, query, angle, asOfDate)));
-        const sources = prepareResearchSources(findings, 18, now);
+        const sources = prepareResearchSources(findings, 18, now, query);
         const report = buildTavilyReport(query, angles, findings, sources, asOfDate);
         return NextResponse.json({
           report,
