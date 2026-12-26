@@ -56,3 +56,26 @@ test("removes claims that describe future-dated material as already published", 
   assert.doesNotMatch(cleaned, /issued its report on 2 December 2027/i);
   assert.match(cleaned, /Forecasts for 2027 remain projections/);
 });
+
+
+test("filters unrelated market coverage from AI tool research", () => {
+  const findings = [{ text: "Mixed results", sources: [
+    { title: "أفضل أدوات الذكاء الاصطناعي للفيديو", url: "https://tools.example/ai-video", snippet: "مقارنة أدوات الفيديو" },
+    { title: "توقع سعر سهم IBM لعام 2027", url: "https://markets.example/ibm", snippet: "إيرادات وأسهم وذكاء اصطناعي" },
+    { title: "توقعات أسعار النحاس", url: "https://markets.example/copper", snippet: "السلع وأسواق المعادن" }
+  ] }];
+  const sources = prepareResearchSources(findings, 18, now, "ما أقوى أدوات الذكاء الاصطناعي لعام 2027");
+  assert.deepEqual(sources.map(source => source.url), ["https://tools.example/ai-video"]);
+});
+
+test("fallback report cites source snippets instead of relying on an uncited generated answer", () => {
+  const findings = [{ text: "Uncited broad claim.", sources: [
+    { title: "Specific AI tool", url: "https://tool.example", snippet: "The tool supports video generation." }
+  ] }, { text: "", sources: [] }, { text: "", sources: [] }];
+  const sources = prepareResearchSources(findings, 18, now);
+  const report = buildTavilyReport("AI tools", ["Background", "Updates", "Risks"], findings, sources, "2026-12-26");
+  assert.match(report, /Specific AI tool/);
+  assert.match(report, /video generation/);
+  assert.doesNotMatch(report, /Uncited broad claim/);
+  assert.match(report, /لا توجد مصادر صالحة مرتبطة بهذا المحور/);
+});
