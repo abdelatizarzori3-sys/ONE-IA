@@ -46,11 +46,11 @@ async function tavilySearch(apiKey: string, query: string, angle: string, asOfDa
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      query: `${query}. ${angle}. As of ${asOfDate}. فضّل المصادر الأصلية والجهات الموثوقة والمعلومات الحديثة والتواريخ الصريحة والأدلة. افصل الحقائق المنشورة عن التوقعات، ولا تعرض مادة بتاريخ مستقبلي على أنها منشورة بالفعل.`,
+      query: `${query}. ${angle}. As of ${asOfDate}. فضّل المصادر الأصلية والجهات الموثوقة والمعلومات الحديثة والتواريخ الصريحة والأدلة. افصل الحقائق المنشورة عن التوقعات، ولا تعرض مادة بتاريخ مستقبلي على أنها منشورة بالفعل. إذا كان السؤال عن أدوات الذكاء الاصطناعي، فابحث عن أدوات ومنتجات محددة ومقارنات واستخدامات وأسعار وقيودها، واستبعد أخبار الأسهم والسلع والاقتصاد العام ما لم يطلبها السؤال.`,
       topic: "general",
       search_depth: "basic",
       max_results: 6,
-      include_answer: "advanced",
+      include_answer: false,
       include_raw_content: false,
       safe_search: true
     }),
@@ -69,13 +69,12 @@ async function tavilySearch(apiKey: string, query: string, angle: string, asOfDa
     score: typeof item?.score === "number" ? item.score : null,
     snippet: typeof item?.content === "string" ? item.content : typeof item?.raw_content === "string" ? item.raw_content : ""
   }));
-  const answer = typeof data?.answer === "string" ? data.answer.trim() : "";
   const snippets = results
     .filter((item: any) => !item?.published_date || !/^\d{4}-\d{2}-\d{2}/.test(item.published_date) || item.published_date.slice(0, 10) <= asOfDate)
     .map((item: any) => typeof item?.content === "string" ? item.content.trim() : "")
     .filter(Boolean)
     .slice(0, 6);
-  const text = answer || snippets.join("\n\n");
+  const text = snippets.join("\n\n");
   if (!text.trim()) throw new Error("Tavily returned no usable research findings");
   return { text, sources };
 }
@@ -106,7 +105,7 @@ export async function POST(request: NextRequest) {
     if (geminiKey) {
       try {
         const findings = await Promise.all(angles.map(angle => groundedSearch(geminiKey, model, query, angle, asOfDate)));
-        const sources = prepareResearchSources(findings, 18, now);
+        const sources = prepareResearchSources(findings, 18, now, query);
         const researchNotes = findings.map((item, index) => `محور البحث ${index + 1}:\n${sanitizeFuturePublicationClaims(item.text, asOfDate)}`).join("\n\n");
         const sourceNotes = sources.map((source, index) => `[${index + 1}] ${source.title} — ${source.url}`).join("\n");
         const synthesisResponse = await fetchExternal(
