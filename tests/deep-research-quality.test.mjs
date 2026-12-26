@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildTavilyReport,
   isFuturePublishedDate,
-  normalizePublishedDate,
+  normalizePublishedDate,\n  sanitizeFuturePublicationClaims,
   prepareResearchSources
 } from "../src/lib/research/quality.ts";
 
@@ -47,4 +47,11 @@ test("fallback report labels its as-of date and maps each axis to its own source
   assert.match(report, /\[2\]/);
   assert.match(report, /\[3\]/);
   assert.match(report, /التوقعات المستقبلية/);
+});
+
+test("removes claims that describe future-dated material as already published", () => {
+  const text = "Metricool issued its report on 2 December 2027 with 95% usage. Forecasts for 2027 remain projections.";
+  const cleaned = sanitizeFuturePublicationClaims(text, "2026-12-26");
+  assert.doesNotMatch(cleaned, /issued its report on 2 December 2027/i);
+  assert.match(cleaned, /Forecasts for 2027 remain projections/);
 });
