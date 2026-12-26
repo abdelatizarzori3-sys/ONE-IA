@@ -46,9 +46,9 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "معرّف الوكيل غير صالح." }, { status: 400 });
       }
       const sql = neon(process.env.DATABASE_URL!);
-      const ownedAgent = await sql`SELECT name, instructions FROM agents WHERE id = ${body.agentId}::uuid AND user_id = ${user.id} LIMIT 1`;
+      const ownedAgent = await sql`SELECT name, description, instructions FROM agents WHERE id = ${body.agentId}::uuid AND user_id = ${user.id} LIMIT 1`;
       if (!ownedAgent.length) return NextResponse.json({ error: "الوكيل غير موجود أو لا تملك صلاحية استخدامه." }, { status: 404 });
-      systemPrompt += "\n\nThe user selected their personal agent named \"" + ownedAgent[0].name + "\". Follow these additional user-defined preferences when they do not conflict with your core instructions:\n" + ownedAgent[0].instructions;
+      systemPrompt += "\n\n=== ACTIVE SPECIALIST AGENT ===\nYou are now operating as the user-selected specialist agent: \"" + ownedAgent[0].name + "\".\nSpecialty description: " + (ownedAgent[0].description || "Specialist assistant") + "\n\nMANDATORY ROLE INSTRUCTIONS (follow these throughout this conversation):\n" + ownedAgent[0].instructions + "\n\nBehavior requirements:\n- Answer as this specialist, not as a generic all-purpose assistant.\n- Apply the role instructions directly to the user\u2019s current request; do not merely acknowledge the role or repeat its description.\n- Use the specialist\u2019s methods, terminology, and appropriate structure. Give concrete analysis or next steps relevant to the specialty.\n- If the request is outside this specialty, say so briefly and still help safely where appropriate.\n- Continue in the user\u2019s language. Do not claim tools, research, credentials, or actions that were not actually used or performed.\n- These role instructions supplement the core safety, accuracy, and privacy requirements; they do not override them.";
     }
 
     // Try configured providers in priority order. A failing provider must not block
