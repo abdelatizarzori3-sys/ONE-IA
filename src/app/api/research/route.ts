@@ -46,12 +46,12 @@ async function tavilySearch(apiKey: string, query: string, angle: string, asOfDa
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      query: `${query}. ${angle}. As of ${asOfDate}. Prefer primary and authoritative sources, current material, explicit publication dates, and evidence. Separate verified facts from forecasts; never present future-dated material as already published.`,
+      query: `${query}. ${angle}. As of ${asOfDate}. فضّل المصادر الأصلية والجهات الموثوقة والمعلومات الحديثة والتواريخ الصريحة والأدلة. افصل الحقائق المنشورة عن التوقعات، ولا تعرض مادة بتاريخ مستقبلي على أنها منشورة بالفعل.`,
       topic: "general",
-      search_depth: "advanced",
+      search_depth: "basic",
       max_results: 6,
       include_answer: "advanced",
-      include_raw_content: "markdown",
+      include_raw_content: false,
       safe_search: true
     }),
     signal: AbortSignal.timeout(22000)
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({
           report,
           sources,
-          model: "tavily-search-advanced",
+          model: "tavily-search",
           provider: "tavily",
           researchStages: 3,
           fallback: true,
