@@ -26,7 +26,7 @@ function parseDate(value: unknown): Date | null {
   if (typeof value !== "string" || !value.trim()) return null;
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
   if (dateOnly) {
-    const parsed = new Date(\`\${value}T00:00:00.000Z\`);
+    const parsed = new Date(`${value}T00:00:00.000Z`);
     return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? null : parsed;
   }
   const parsed = new Date(value);
@@ -105,26 +105,26 @@ export function buildTavilyReport(
     const text = sanitizeFuturePublicationClaims(finding.text, asOfDate)
       || "لم تُرجع خدمة البحث خلاصة قابلة للاستخدام لهذا المحور بعد استبعاد ادعاءات النشر المستقبلية.";
     return [
-      \`## المحور \${index + 1}: \${angles[index]}\`,
+      `## المحور ${index + 1}: ${angles[index]}`,
       text,
-      \`المصادر الداعمة: \${references.length ? references.map(number => \`[\${number}]\`).join("، ") : "لا توجد مصادر صالحة مرتبطة بهذا المحور."}\`
+      `المصادر الداعمة: ${references.length ? references.map(number => `[${number}]`).join("، ") : "لا توجد مصادر صالحة مرتبطة بهذا المحور."}`
     ].join("\n\n");
   });
   const comparison = angles.map((angle, index) => {
     const count = sources.filter(source => (source.axes || []).includes(index + 1)).length;
-    return \`- المحور \${index + 1} (\${angle}): \${count} مصدر صالح.\`;
+    return `- المحور ${index + 1} (${angle}): ${count} مصدر صالح.`;
   });
   const crossAxisSources = sources.filter(source => (source.axes || []).length > 1).length;
   return [
-    \`# تقرير بحثي: \${query}\`,
+    `# تقرير بحثي: ${query}`,
     "## نطاق التحقق الزمني",
-    \`تاريخ إعداد التقرير: \${asOfDate}. لا تُعامل التواريخ اللاحقة لهذا اليوم كمنشورات متاحة؛ وقد استُبعدت المصادر التي تحمل تاريخ نشر مستقبلياً في بياناتها الوصفية. التوقعات المستقبلية تُعرض كتوقعات لا كحقائق.\`,
+    `تاريخ إعداد التقرير: ${asOfDate}. لا تُعامل التواريخ اللاحقة لهذا اليوم كمنشورات متاحة؛ وقد استُبعدت المصادر التي تحمل تاريخ نشر مستقبلياً في بياناتها الوصفية. التوقعات المستقبلية تُعرض كتوقعات لا كحقائق.`,
     "## ملخص تنفيذي",
     "يعرض هذا التقرير نتائج ثلاثة استعلامات بحث مستقلة. أُبقيت الادعاءات مرتبطة بالمحور ومصادره، ويجب الرجوع إلى المصدر الأصلي عند وجود رقم أو معلومة مؤثرة.",
     ...sections,
     "## مقارنة تغطية الأدلة",
     ...comparison,
-    \`عدد المصادر التي ظهرت في أكثر من محور: \${crossAxisSources}. تكرار المصدر نفسه عبر المحاور لا يُحسب دليلاً مستقلاً إضافياً.\`,
+    `عدد المصادر التي ظهرت في أكثر من محور: ${crossAxisSources}. تكرار المصدر نفسه عبر المحاور لا يُحسب دليلاً مستقلاً إضافياً.`,
     "## القيود المنهجية",
     "هذا مسار احتياطي يعتمد على إجابات Tavily ومقتطفات المصادر المتاحة، وليس تحققاً بشرياً مستقلاً من كل صفحة. قد لا تتوفر تواريخ نشر لبعض الصفحات؛ وعند غياب التاريخ لا يمكن تأكيد حداثة المعلومة من بيانات البحث وحدها."
   ].join("\n\n");
