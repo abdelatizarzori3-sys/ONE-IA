@@ -11,6 +11,7 @@ const API = "https://api.github.com";
 const MAX_FILES = 10;
 const MAX_TOTAL_CHARS = 6500;
 const TEXT_FILE = /\.(tsx?|jsx?|mjs|cjs|json|md|yml|yaml|toml|css|scss|html|sql|prisma|py|go|rs|sh|txt)$/i;
+const SENSITIVE_PATH = /(^|\/)(?:\.env(?:\..*)?|secrets?|credentials?|certs?|private[-_]?keys?)(\/|$)|(^|\/)(?:[^/]*(?:secret|credential|private[-_]?key|service[-_]?account|firebase.*admin)[^/]*|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|\.npmrc|\.netrc|\.pem|\.key|\.p12|\.pfx|\.keystore|\.jks)$/i;
 
 function validRepo(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value) && value.startsWith(OWNER + "/");
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
     const entries = Array.isArray(tree.tree) ? tree.tree : [];
     const priority = (path: string) => /^(README\.md|package\.json|pnpm-lock\.yaml|yarn\.lock|package-lock\.json|tsconfig\.json|next\.config\.[^/]+|src\/app\/page\.tsx)$/i.test(path) ? 0 : 1;
     const files = entries
-      .filter((item: any) => item.type === "blob" && typeof item.path === "string" && TEXT_FILE.test(item.path) && (item.size || 0) <= 18000)
+      .filter((item: any) => item.type === "blob" && typeof item.path === "string" && TEXT_FILE.test(item.path) && !SENSITIVE_PATH.test(item.path) && (item.size || 0) <= 18000)
       .sort((a: any, b: any) => priority(a.path) - priority(b.path) || a.path.localeCompare(b.path))
       .slice(0, MAX_FILES);
 
