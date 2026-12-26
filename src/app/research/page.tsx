@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 
-type Source = { title: string; url: string };
+type Source = { title: string; url: string; publishedDate?: string | null; score?: number | null; snippet?: string; axes?: number[] };
 
 export default function ResearchPage() {
   const [query, setQuery] = useState("");
@@ -82,7 +82,7 @@ export default function ResearchPage() {
       {busy && <div role="status" style={{ color: "#91a1b8", marginTop: 24, lineHeight: 2 }}><p>يجري تنفيذ ثلاثة محاور بحث متوازية…</p><p>ثم تحليل النتائج وتجميع تقرير موحّد بالمصادر. قد يستغرق ذلك بعض الوقت.</p></div>}
       {report && <article style={{ marginTop: 30, padding: "22px clamp(16px,3vw,28px)", border: "1px solid rgba(160,190,230,.15)", borderRadius: 18, background: "rgba(13,20,32,.92)" }}>
         <h2 style={{ marginTop: 0, fontSize: 20 }}>التقرير البحثي</h2>
-        <p style={{ color: "#91a1b8", fontSize: 12 }}>{sources.length} مصدر موثق في القائمة</p>
+        <p style={{ color: "#91a1b8", fontSize: 12 }}>{sources.length} مصدر صالح بعد إزالة التكرار والتحقق من تاريخ النشر المتاح</p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "12px 0 20px" }}>
           <button type="button" onClick={() => void copyReport()} style={{ padding: "9px 13px", borderRadius: 9, border: "1px solid rgba(112,220,232,.35)", background: "#102231", color: "#70dce8", cursor: "pointer" }}>نسخ التقرير</button>
           <button type="button" onClick={exportReport} style={{ padding: "9px 13px", borderRadius: 9, border: "1px solid rgba(112,220,232,.35)", background: "#102231", color: "#70dce8", cursor: "pointer" }}>تنزيل التقرير Markdown</button>
@@ -93,7 +93,7 @@ export default function ResearchPage() {
         {sources.length > 0 && <div style={{ borderTop: "1px solid rgba(160,190,230,.15)", marginTop: 24, paddingTop: 18 }}>
           <h3 style={{ fontSize: 14 }}>المصادر التي جرى الرجوع إليها</h3>
           <ol style={{ paddingInlineStart: 22, display: "grid", gap: 10 }}>
-            {sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" style={{ color: "#70dce8", lineHeight: 1.6 }}>{source.title || source.url}</a></li>)}
+            {sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer" style={{ color: "#70dce8", lineHeight: 1.6 }}>{source.title || source.url}</a><div style={{ color: "#91a1b8", fontSize: 11, marginTop: 3 }}>{source.publishedDate ? `تاريخ النشر: ${source.publishedDate}` : "تاريخ النشر غير متاح"}{typeof source.score === "number" ? ` · صلة البحث: ${Math.round(source.score * 100)}٪` : ""}{source.axes?.length ? ` · المحور: ${source.axes.join("، ")}` : ""}</div>{source.snippet && <p style={{ color: "#aab9cc", fontSize: 12, lineHeight: 1.6, margin: "5px 0 0" }}>{source.snippet}</p>}</li>)}
           </ol>
         </div>}
         {sources.length === 0 && <p style={{ color: "#91a1b8", fontSize: 12, marginTop: 18 }}>لم تُرفق روابط مصادر مباشرة؛ تحقق من المعلومات المهمة.</p>}
