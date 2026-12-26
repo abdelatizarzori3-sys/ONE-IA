@@ -21,13 +21,9 @@ export default function SignInPage() {
         : await authClient.signIn.email({ email: email.trim(), password });
       if (result.error) throw new Error(result.error.message || "Authentication failed.");
 
-      // Confirm that the browser received a usable session before navigating away.
-      if (mode === "signin") {
-        const session = await authClient.getSession();
-        if (session.error || !session.data?.user) {
-          throw new Error("تم قبول طلب تسجيل الدخول، لكن لم يتم إنشاء جلسة نشطة. حدّث الصفحة وحاول مرة أخرى.");
-        }
-      }
+      // Do not immediately re-check the session here: the auth response sets
+      // the session cookie, while a parallel getSession() can briefly read stale state.
+      // Protected server routes remain the source of truth after navigation.
       window.location.assign("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not complete authentication.");
