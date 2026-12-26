@@ -78,6 +78,7 @@ export default function ExecutionPage() {
         <a href="/search" style={{ ...panel, textDecoration: "none", color: "inherit" }}><b style={{ color: "#70dce8" }}>⌕ البحث على الويب</b><p style={{ color: "#9aabc0", lineHeight: 1.7, fontSize: 13 }}>بحث حي مع خلاصة وروابط المصادر المتاحة.</p><span style={{ color: "#70dce8", fontSize: 13 }}>فتح محرك البحث ←</span></a>
         <a href="/research" style={{ ...panel, textDecoration: "none", color: "inherit" }}><b style={{ color: "#70dce8" }}>✧ البحث العميق</b><p style={{ color: "#9aabc0", lineHeight: 1.7, fontSize: 13 }}>ثلاثة محاور بحث متوازية ثم تقرير موحد بالمراجع.</p><span style={{ color: "#70dce8", fontSize: 13 }}>بدء دراسة عميقة ←</span></a>
         <a href="/integrations" style={{ ...panel, textDecoration: "none", color: "inherit" }}><b style={{ color: "#70dce8" }}>⇄ الاتصالات</b><p style={{ color: "#9aabc0", lineHeight: 1.7, fontSize: 13 }}>إدارة الخدمات الخارجية وصلاحيات الربط.</p><span style={{ color: "#70dce8", fontSize: 13 }}>إدارة الاتصالات ←</span></a>
+        <a href="/github-agent" style={{ ...panel, textDecoration: "none", color: "inherit", borderColor: "rgba(112,220,232,.45)" }}><b style={{ color: "#70dce8" }}>✧ فوّض ONE AI عبر GitHub</b><p style={{ color: "#9aabc0", lineHeight: 1.7, fontSize: 13 }}>دع الوكيل يفحص المستودع ويقترح الإصلاحات ويحفظها في فرع مستقل ويفتح Pull Request بعد موافقتك.</p><span style={{ color: "#70dce8", fontSize: 13 }}>بدء التفويض الذكي ←</span></a>
       </div>
 
       <section style={panel}>
