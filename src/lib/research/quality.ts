@@ -54,11 +54,21 @@ export function sanitizeFuturePublicationClaims(text: string, asOfDate: string):
   }).join("\n").trim();
 }
 
-export function prepareResearchSources(findings: ResearchFinding[], limit = 18, now = new Date()): ResearchSource[] {
+function isToolResearchQuery(query: string): boolean {
+  return /\b(tool|tools|software|platforms?|apps?|models?)\b|أدوات|برامج|تطبيقات|منصات|نماذج/i.test(query);
+}
+
+function isRelevantToolSource(source: ResearchSource): boolean {
+  const text = `${source.title} ${source.snippet || ""}`;
+  return /\b(ai tools?|tools?|software|platforms?|apps?|models?|assistant|chatgpt|gemini|claude|gpt|veo|kling|runway|capcut|canva|perplexity|copilot|cursor|midjourney|ideogram|elevenlabs|notebooklm)\b|أدوات|برامج|تطبيقات|منصات|نماذج|مساعد ذكي|مولد فيديو|تصميم بالذكاء الاصطناعي/i.test(text);
+}
+
+export function prepareResearchSources(findings: ResearchFinding[], limit = 18, now = new Date(), query = ""): ResearchSource[] {
   const byUrl = new Map<string, ResearchSource>();
   findings.forEach((finding, index) => {
     for (const source of finding.sources) {
       if (!validHttpUrl(source.url) || isFuturePublishedDate(source.publishedDate, now)) continue;
+      if (isToolResearchQuery(query) && !isRelevantToolSource(source)) continue;
       const parsedUrl = new URL(source.url);
       parsedUrl.hash = "";
       const url = parsedUrl.toString();
@@ -120,12 +130,12 @@ export function buildTavilyReport(
     "## نطاق التحقق الزمني",
     `تاريخ إعداد التقرير: ${asOfDate}. لا تُعامل التواريخ اللاحقة لهذا اليوم كمنشورات متاحة؛ وقد استُبعدت المصادر التي تحمل تاريخ نشر مستقبلياً في بياناتها الوصفية. التوقعات المستقبلية تُعرض كتوقعات لا كحقائق.`,
     "## ملخص تنفيذي",
-    "يعرض هذا التقرير نتائج ثلاثة استعلامات بحث مستقلة. أُبقيت الادعاءات مرتبطة بالمحور ومصادره، ويجب الرجوع إلى المصدر الأصلي عند وجود رقم أو معلومة مؤثرة.",
+    "يعرض هذا التقرير مقتطفات مرتبطة بمصادر محددة لكل محور. لا تُعامل المقتطفات كتحقق مستقل؛ افتح الروابط الأصلية قبل اعتماد الأرقام أو المقارنات.",
     ...sections,
     "## مقارنة تغطية الأدلة",
     ...comparison,
     `عدد المصادر التي ظهرت في أكثر من محور: ${crossAxisSources}. تكرار المصدر نفسه عبر المحاور لا يُحسب دليلاً مستقلاً إضافياً.`,
     "## القيود المنهجية",
-    "هذا مسار احتياطي يعتمد على إجابات Tavily ومقتطفات المصادر المتاحة، وليس تحققاً بشرياً مستقلاً من كل صفحة. قد لا تتوفر تواريخ نشر لبعض الصفحات؛ وعند غياب التاريخ لا يمكن تأكيد حداثة المعلومة من بيانات البحث وحدها."
+    "هذا مسار احتياطي يعتمد على مقتطفات نتائج Tavily ودرجات الصلة، وليس تحققاً بشرياً مستقلاً من كل صفحة. قد لا تتوفر تواريخ نشر لبعض الصفحات؛ وعند غياب التاريخ لا يمكن تأكيد حداثة المعلومة من بيانات البحث وحدها. لا تُعد كثرة النتائج أو درجة الصلة وحدهما دليلاً على صحة الادعاء."
   ].join("\n\n");
 }
