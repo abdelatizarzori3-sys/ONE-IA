@@ -84,7 +84,7 @@ export default function ExecutionPage() {
       <section style={panel}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <div><h2 style={{ margin: 0, fontSize: 21 }}>إدارة GitHub</h2><p style={{ color: "#9aabc0", fontSize: 13, lineHeight: 1.7 }}>استعراض المستودعات، إنشاء فرع، حفظ ملف، وفتح Pull Request.</p></div>
-          <button type="button" onClick={() => void loadRepositories()} disabled={loading} style={button}>{loading ? "جارٍ التنفيذ…" : "تحديث المستودعات"}</button>
+          <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}><a href="/github-agent" style={{ ...button, textDecoration: "none", display: "inline-flex", alignItems: "center" }}>✧ فوّض المهمة إلى ONE AI</a><button type="button" onClick={() => void loadRepositories()} disabled={loading} style={button}>{loading ? "جارٍ التنفيذ…" : "تحديث المستودعات"}</button></div>
         </div>
         {error && <p role="alert" style={{ color: "#ffaaaa", background: "#351a24", padding: 12, borderRadius: 9 }}>{error}</p>}
         {status && <p role="status" style={{ color: "#9de8c5", background: "rgba(35,120,85,.14)", padding: 12, borderRadius: 9, overflowWrap: "anywhere" }}>{status}</p>}
