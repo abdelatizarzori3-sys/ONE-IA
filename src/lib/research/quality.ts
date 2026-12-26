@@ -40,7 +40,7 @@ export function normalizePublishedDate(value: unknown, now = new Date()): string
   return parsed.toISOString().slice(0, 10);
 }
 
-export function isFuturePublishedDate(value: unknown, now = new Date()): boolean {
+export function sanitizeFuturePublicationClaims(text: string, asOfDate: string): string {\n  const currentYear = Number(asOfDate.slice(0, 4));\n  const publicationMarker = /published|publication|issued|release|report|تقرير|الصادر|المنشور|نُشر|نشر|صدر|صدرت|بتاريخ|إصدار/i;\n  return text.split(/(?<=[.!?؟])\\s+|\\n+/).filter(sentence => {\n    const years = sentence.match(/\\b(?:19|20)\\d{2}\\b/g) || [];\n    const containsFutureYear = years.some(year => Number(year) > currentYear);\n    return !(containsFutureYear && publicationMarker.test(sentence));\n  }).join("\\n").trim();\n}\n\nexport function isFuturePublishedDate(value: unknown, now = new Date()): boolean {
   const parsed = parseDate(value);
   return Boolean(parsed && parsed.getTime() > now.getTime());
 }
@@ -56,7 +56,7 @@ export function prepareResearchSources(findings: ResearchFinding[], limit = 18, 
       const existing = byUrl.get(url);
       const publishedDate = normalizePublishedDate(source.publishedDate, now);
       const score = typeof source.score === "number" && Number.isFinite(source.score) ? source.score : null;
-      const snippet = typeof source.snippet === "string" ? source.snippet.trim().slice(0, 900) : "";
+      const snippet = typeof source.snippet === "string" ? sanitizeFuturePublicationClaims(source.snippet.trim(), now.toISOString().slice(0, 10)).slice(0, 900) : "";
       if (existing) {
         existing.axes = Array.from(new Set([...(existing.axes || []), index + 1]));
         if (!existing.publishedDate && publishedDate) existing.publishedDate = publishedDate;
@@ -91,7 +91,7 @@ export function buildTavilyReport(
     const references = sources
       .map((source, sourceIndex) => (source.axes || []).includes(index + 1) ? sourceIndex + 1 : 0)
       .filter(Boolean);
-    const text = finding.text.trim() || "لم تُرجع خدمة البحث خلاصة قابلة للاستخدام لهذا المحور.";
+    const text = sanitizeFuturePublicationClaims(finding.text, asOfDate) || "لم تُرجع خدمة البحث خلاصة قابلة للاستخدام لهذا المحور بعد استبعاد ادعاءات النشر المستقبلية.";
     return [
       `## المحور ${index + 1}: ${angles[index]}`,
       text,
