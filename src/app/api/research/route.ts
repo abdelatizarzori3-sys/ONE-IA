@@ -1,25 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { fetchExternal, isTorEnabled } from "@/lib/privacy/tor";
+import { buildTavilyReport, prepareResearchSources, type ResearchFinding, type ResearchSource } from "@/lib/research/quality";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
-
-type WebSource = { title: string; url: string };
-type ResearchFinding = { text: string; sources: WebSource[] };
 
 function extractGemini(result: any): ResearchFinding {
   const candidate = result?.candidates?.[0];
   const text = candidate?.content?.parts?.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "").join("") || "";
   const chunks = candidate?.groundingMetadata?.groundingChunks || [];
-  const sources: WebSource[] = chunks.map((chunk: any) => ({
+  const sources: ResearchSource[] = chunks.map((chunk: any) => ({
     title: typeof chunk?.web?.title === "string" ? chunk.web.title : "",
     url: typeof chunk?.web?.uri === "string" ? chunk.web.uri : ""
-  })).filter((item: WebSource) => /^https?:\/\//i.test(item.url));
+  })).filter((item: ResearchSource) => /^https?:\/\//i.test(item.url));
   return { text, sources };
 }
 
-async function groundedSearch(apiKey: string, model: string, query: string, angle: string): Promise<ResearchFinding> {
+async function groundedSearch(apiKey: string, model: string, query: string, angle: string, asOfDate: string): Promise<ResearchFinding> {
   const response = await fetchExternal(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
@@ -27,8 +25,8 @@ async function groundedSearch(apiKey: string, model: string, query: string, angl
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         tools: [{ google_search: {} }],
-        contents: [{ role: "user", parts: [{ text: `أجرِ بحثاً موثقاً على الويب حول: ${query}. زاوية البحث: ${angle}. ركز على الحقائق والأرقام والتواريخ، واذكر التباينات بين المصادر ولا تخترع معلومات.` }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 1800 }
+        contents: [{ role: "user", parts: [{ text: `أجرِ بحثاً موثقاً على الويب حول: ${query}. زاوية البحث: ${angle}. تاريخ اليوم المرجعي ${asOfDate}. لا تذكر أي صفحة أو بيانات على أنها منشورة قبل تاريخ اليوم إن كان تاريخها لاحقاً له. ميّز بوضوح بين الحقائق المنشورة والتوقعات المستقبلية، ولا تخترع أرقاماً أو تواريخ، واذكر عند غياب تاريخ النشر أنه غير متاح.` }] }],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 2200 }
       }),
       signal: AbortSignal.timeout(26000)
     }
@@ -40,7 +38,7 @@ async function groundedSearch(apiKey: string, model: string, query: string, angl
   return parsed;
 }
 
-async function tavilySearch(apiKey: string, query: string, angle: string): Promise<ResearchFinding> {
+async function tavilySearch(apiKey: string, query: string, angle: string, asOfDate: string): Promise<ResearchFinding> {
   const response = await fetchExternal("https://api.tavily.com/search", {
     method: "POST",
     headers: {
@@ -48,63 +46,38 @@ async function tavilySearch(apiKey: string, query: string, angle: string): Promi
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      query: `${query}. ${angle}. قدم خلاصة دقيقة باللغة العربية مع الحقائق والتواريخ، وميّز المؤكد من غير المحسوم.`,
+      query: `${query}. ${angle}. As of ${asOfDate}. Prefer primary and authoritative sources, current material, explicit publication dates, and evidence. Separate verified facts from forecasts; never present future-dated material as already published.`,
       topic: "general",
-      search_depth: "basic",
+      search_depth: "advanced",
       max_results: 6,
       include_answer: "advanced",
-      include_raw_content: false,
+      include_raw_content: "markdown",
       safe_search: true
     }),
-    signal: AbortSignal.timeout(18000)
+    signal: AbortSignal.timeout(22000)
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = typeof data?.detail === "string" ? data.detail : typeof data?.message === "string" ? data.message : `Tavily request failed (${response.status})`;
     throw new Error(message);
   }
-  const sources: WebSource[] = (Array.isArray(data?.results) ? data.results : [])
-    .map((item: any) => ({
-      title: typeof item?.title === "string" ? item.title : "",
-      url: typeof item?.url === "string" ? item.url : ""
-    }))
-    .filter((item: WebSource) => /^https?:\/\//i.test(item.url));
+  const results = Array.isArray(data?.results) ? data.results : [];
+  const sources: ResearchSource[] = results.map((item: any) => ({
+    title: typeof item?.title === "string" ? item.title : "",
+    url: typeof item?.url === "string" ? item.url : "",
+    publishedDate: typeof item?.published_date === "string" ? item.published_date : null,
+    score: typeof item?.score === "number" ? item.score : null,
+    snippet: typeof item?.content === "string" ? item.content : typeof item?.raw_content === "string" ? item.raw_content : ""
+  }));
   const answer = typeof data?.answer === "string" ? data.answer.trim() : "";
-  const snippets = (Array.isArray(data?.results) ? data.results : [])
+  const snippets = results
+    .filter((item: any) => !item?.published_date || !/^\d{4}-\d{2}-\d{2}/.test(item.published_date) || item.published_date.slice(0, 10) <= asOfDate)
     .map((item: any) => typeof item?.content === "string" ? item.content.trim() : "")
     .filter(Boolean)
     .slice(0, 6);
   const text = answer || snippets.join("\n\n");
   if (!text.trim()) throw new Error("Tavily returned no usable research findings");
   return { text, sources };
-}
-
-function uniqueSources(findings: ResearchFinding[], limit = 18): WebSource[] {
-  const sourceMap = new Map<string, WebSource>();
-  for (const finding of findings) {
-    for (const source of finding.sources) {
-      if (!sourceMap.has(source.url)) sourceMap.set(source.url, source);
-    }
-  }
-  return Array.from(sourceMap.values()).slice(0, limit);
-}
-
-function buildTavilyReport(query: string, angles: string[], findings: ResearchFinding[], sources: WebSource[]) {
-  const sections = findings.map((finding, index) => {
-    const cited = finding.sources
-      .map(source => sources.findIndex(item => item.url === source.url) + 1)
-      .filter(index => index > 0);
-    const references = Array.from(new Set(cited));
-    return `## المحور ${index + 1}: ${angles[index]}\n\n${finding.text}\n\nالمصادر المرتبطة بهذا المحور: ${references.length ? references.map(number => `[${number}]`).join("، ") : "لم تُرجع الخدمة روابط مباشرة لهذا المحور."}`;
-  });
-  return [
-    `# تقرير بحثي: ${query}`,
-    "## ملخص تنفيذي",
-    "أُعد هذا التقرير عبر مزود البحث الاحتياطي بعد تعذر إكمال البحث الأساسي. جُمعت النتائج من ثلاثة محاور مستقلة، وتُعرض روابط المصادر أسفل التقرير. راجع المصادر الأصلية قبل الاعتماد على الأرقام أو القرارات المهمة.",
-    ...sections,
-    "## ملاحظات منهجية",
-    "هذا تقرير احتياطي مبني على نتائج البحث وملخصات Tavily، وليس Google Search grounding. قد تختلف التغطية وحداثة النتائج حسب المصادر المتاحة."
-  ].join("\n\n");
 }
 
 export async function POST(request: NextRequest) {
@@ -121,26 +94,29 @@ export async function POST(request: NextRequest) {
     const geminiKey = process.env.GEMINI_API_KEY;
     const tavilyKey = process.env.TAVILY_API_KEY;
     const model = process.env.WEB_SEARCH_MODEL || "gemini-3.5-flash-lite";
+    const now = new Date();
+    const asOfDate = now.toISOString().slice(0, 10);
     const angles = [
       "الخلفية، المفاهيم الأساسية، والسياق التاريخي أو التقني",
-      "أحدث التطورات والبيانات والأرقام والتواريخ المتاحة",
+      "أحدث التطورات والبيانات والأرقام والتواريخ المتاحة حتى تاريخ اليوم",
       "وجهات النظر المختلفة، الأدلة المؤيدة والمعارضة، والقيود أو المخاطر"
     ];
 
     let primaryError: unknown = null;
     if (geminiKey) {
       try {
-        const findings = await Promise.all(angles.map(angle => groundedSearch(geminiKey, model, query, angle)));
-        const sources = uniqueSources(findings, 15);
+        const findings = await Promise.all(angles.map(angle => groundedSearch(geminiKey, model, query, angle, asOfDate)));
+        const sources = prepareResearchSources(findings, 18, now);
         const researchNotes = findings.map((item, index) => `محور البحث ${index + 1}:\n${item.text}`).join("\n\n");
+        const sourceNotes = sources.map((source, index) => `[${index + 1}] ${source.title} — ${source.url}`).join("\n");
         const synthesisResponse = await fetchExternal(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ text: `أنت محلل بحثي. اكتب تقريراً عربياً منظماً وعميقاً عن الموضوع التالي: "${query}". اعتمد حصراً على ملاحظات البحث المرفقة، ولا تضف حقائق غير مدعومة. وضّح ما هو مؤكد وما هو غير محسوم، واذكر التواريخ والأرقام كما وردت. استخدم العناوين التالية عند ملاءمتها: ملخص تنفيذي، الخلفية والسياق، النتائج الرئيسية، التطورات والبيانات، مقارنة وجهات النظر، المخاطر والقيود، الخلاصة. أشر إلى المصادر بأرقام [1] و[2] عند الاستفادة منها وفق قائمة المصادر التي ستُعرض منفصلة.\n\nملاحظات البحث:\n${researchNotes.slice(0, 18000)}\n\nقائمة المصادر:\n${sources.map((source, index) => `[${index + 1}] ${source.title} — ${source.url}`).join("\n")}` }] }],
-              generationConfig: { temperature: 0.2, maxOutputTokens: 5000 }
+              contents: [{ role: "user", parts: [{ text: `أنت محرر أبحاث صارم. تاريخ اليوم المرجعي هو ${asOfDate}. اكتب تقريراً عربياً منظماً وعميقاً عن: "${query}". اعتمد حصراً على ملاحظات البحث والمصادر المرفقة. لا تخترع حقائق أو أرقاماً أو تواريخ. لا تعرض أي تاريخ بعد ${asOfDate} على أنه تاريخ نشر أو حدث وقع بالفعل؛ يمكن ذكره فقط كتوقع مستقبلي مع وسم واضح. إذا ظهر تاريخ مستقبلي أو متناقض في مادة مصدر، فاذكر أن التاريخ يحتاج تحققاً ولا تستخدمه كحقيقة. اربط كل ادعاء مهم برقم مصدر [1]، وميّز بين الوقائع والاستنتاجات والتوقعات. لا تساوِ بين كثرة الصفحات واستقلال الأدلة. أضف ملخصاً تنفيذياً، المحاور الثلاثة، مقارنة الأدلة، المخاطر والقيود، وخلاصة.\n\nملاحظات البحث:\n${researchNotes.slice(0, 18000)}\n\nالمصادر:\n${sourceNotes}` }] }],
+              generationConfig: { temperature: 0.1, maxOutputTokens: 5500 }
             }),
             signal: AbortSignal.timeout(26000)
           }
@@ -149,7 +125,7 @@ export async function POST(request: NextRequest) {
         if (!synthesisResponse.ok) throw new Error(finalData?.error?.message || `Gemini synthesis failed (${synthesisResponse.status})`);
         const report = finalData?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "").join("") || "";
         if (!report.trim()) throw new Error("Gemini returned no final report");
-        return NextResponse.json({ report, sources, model, provider: "gemini", researchStages: 3, privacy: { tor: isTorEnabled() } });
+        return NextResponse.json({ report, sources, model, provider: "gemini", researchStages: 3, asOfDate, privacy: { tor: isTorEnabled() } });
       } catch (error) {
         primaryError = error;
         console.warn("ONE AI primary deep research provider failed; trying fallback.", error instanceof Error ? error.message : "unknown");
@@ -160,16 +136,17 @@ export async function POST(request: NextRequest) {
 
     if (tavilyKey) {
       try {
-        const findings = await Promise.all(angles.map(angle => tavilySearch(tavilyKey, query, angle)));
-        const sources = uniqueSources(findings, 18);
-        const report = buildTavilyReport(query, angles, findings, sources);
+        const findings = await Promise.all(angles.map(angle => tavilySearch(tavilyKey, query, angle, asOfDate)));
+        const sources = prepareResearchSources(findings, 18, now);
+        const report = buildTavilyReport(query, angles, findings, sources, asOfDate);
         return NextResponse.json({
           report,
           sources,
-          model: "tavily-search",
+          model: "tavily-search-advanced",
           provider: "tavily",
           researchStages: 3,
           fallback: true,
+          asOfDate,
           privacy: { tor: isTorEnabled() }
         });
       } catch (fallbackError) {
