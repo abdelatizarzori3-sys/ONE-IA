@@ -123,7 +123,8 @@ export async function POST(request: NextRequest) {
         );
         const finalData = await synthesisResponse.json().catch(() => ({}));
         if (!synthesisResponse.ok) throw new Error(finalData?.error?.message || `Gemini synthesis failed (${synthesisResponse.status})`);
-        const rawReport = finalData?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "").join("") || "";\n        const report = sanitizeFuturePublicationClaims(rawReport, asOfDate);
+        const rawReport = finalData?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => typeof part.text === "string" ? part.text : "").join("") || "";
+        const report = sanitizeFuturePublicationClaims(rawReport, asOfDate);
         if (!report.trim()) throw new Error("Gemini returned no final report");
         return NextResponse.json({ report, sources, model, provider: "gemini", researchStages: 3, asOfDate, privacy: { tor: isTorEnabled() } });
       } catch (error) {
