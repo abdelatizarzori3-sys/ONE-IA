@@ -5,6 +5,7 @@ import { authClient } from "@/lib/auth/client";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Conversation = { id: string; title: string; updated_at: string };
+type Agent = { id: string; name: string };
 const prompts = ["Research a topic in depth", "Write a professional email", "Build and debug code", "Plan my next project"];
 
 export default function Home() {
