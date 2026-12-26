@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import {
   buildTavilyReport,
   isFuturePublishedDate,
-  normalizePublishedDate,\n  sanitizeFuturePublicationClaims,
-  prepareResearchSources
+  normalizePublishedDate,
+  prepareResearchSources,
+  sanitizeFuturePublicationClaims
 } from "../src/lib/research/quality.ts";
 
 const now = new Date("2026-12-26T12:00:00.000Z");
@@ -34,7 +35,7 @@ test("deduplicates sources, removes unsafe URLs, and keeps source metadata", () 
   assert.equal(sources[0].snippet, "Evidence A");
 });
 
-test("fallback report labels its as-of date and maps each axis to its own sources", () => {
+test("fallback report labels its as-of date and compares source coverage by axis", () => {
   const findings = [
     { text: "Background evidence.", sources: [{ title: "A", url: "https://a.example" }] },
     { text: "Recent evidence.", sources: [{ title: "B", url: "https://b.example" }] },
@@ -43,10 +44,10 @@ test("fallback report labels its as-of date and maps each axis to its own source
   const sources = prepareResearchSources(findings, 18, now);
   const report = buildTavilyReport("Test topic", ["Background", "Updates", "Risks"], findings, sources, "2026-12-26");
   assert.match(report, /2026-12-26/);
-  assert.match(report, /\[1\]/);
-  assert.match(report, /\[2\]/);
-  assert.match(report, /\[3\]/);
-  assert.match(report, /التوقعات المستقبلية/);
+  assert.match(report, /المحور 1/);
+  assert.match(report, /المحور 2/);
+  assert.match(report, /المحور 3/);
+  assert.match(report, /أكثر من محور/);
 });
 
 test("removes claims that describe future-dated material as already published", () => {
