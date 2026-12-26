@@ -120,8 +120,9 @@ export default function Home() {
         ? await authClient.signUp.email({ name: authName.trim(), email: authEmail.trim(), password: authPassword })
         : await authClient.signIn.email({ email: authEmail.trim(), password: authPassword });
       if (result.error) throw new Error(result.error.message || "Authentication failed.");
-      const { data, error: sessionError } = await authClient.getSession();
-      if (sessionError || !data?.user) throw new Error(ar ? "تمت العملية لكن تعذر التحقق من الجلسة. حاول تسجيل الدخول." : "Authentication succeeded but the session could not be verified. Please sign in.");
+      // Trust the successful auth response and let the protected chat endpoint
+      // validate the newly set cookie. An immediate getSession() can race the
+      // cookie update and incorrectly reject a valid sign-in.
       const messageToSend = pendingMessage;
       setAuthOpen(false);
       setAuthPassword("");
