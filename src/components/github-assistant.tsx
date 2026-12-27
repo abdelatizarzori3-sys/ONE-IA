@@ -1,13 +1,13 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { CSSProperties, FormEvent, useEffect, useRef, useState } from "react";
 
 type Repository = { id: number; fullName: string; private: boolean; url: string; defaultBranch: string };
 type Message = { role: "user" | "assistant"; content: string };
 type ProposedFile = { path: string; content: string; summary?: string };
 type Proposal = { repository: string; base: string; task: string; summary: string; files: ProposedFile[]; tests: string[]; risks: string[] };
 
-const panel: React.CSSProperties = { border: "1px solid rgba(112,220,232,.25)", borderRadius: 16, background: "rgba(8,16,28,.98)", padding: 16, marginBottom: 12, color: "#f4f7fb" };
+const panel: CSSProperties = { border: "1px solid rgba(112,220,232,.25)", borderRadius: 16, background: "rgba(8,16,28,.98)", padding: 16, marginBottom: 12, color: "#f4f7fb" };
 const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug)\b|أصلح|اصلح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|برمج|طوّر|طور|أنشئ|انشئ/i.test(value);
 const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود/i.test(value);
 
