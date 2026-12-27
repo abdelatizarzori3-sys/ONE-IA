@@ -26,7 +26,9 @@ function parseProposal(value: string): Omit<Proposal, "repository" | "base" | "t
 
 export default function GitHubAgentPage() {
   const [repositories, setRepositories] = useState<Repository[]>([]);
-  const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: "مرحباً! أنا وكيل ONE AI المتخصص في GitHub وهندسة البرمجيات. اكتب المهمة كما تشرحها لمهندس يعمل معك. إذا كان لديك أكثر من مستودع، اذكر اسم المستودع في رسالتك. سأفحصه وأعرض خطة، ولن أكتب أي تغيير قبل موافقتك الصريحة." }]);
+  const [repositoriesLoading, setRepositoriesLoading] = useState(true);
+  const [connectionError, setConnectionError] = useState("");
+  const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: "مرحباً! أنا وكيل ONE AI المتخصص في GitHub. إذا لم يكن حسابك أو المستودعات مفوّضة بعد، ابدأ التفويض الرسمي من هنا داخل مساحة ONE AI. بعد الربط سأعرض المستودعات المتاحة لتختار منها، ثم أفحص طلبك وأطلب موافقتك قبل أي كتابة." }]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,16 +44,28 @@ export default function GitHubAgentPage() {
   useEffect(() => {
     authClient.getSession().then(({ data, error: authError }) => {
       if (authError || !data?.user) { window.location.replace("/auth/sign-in"); return; }
-      void fetch("/api/integrations/github/repositories", { credentials: "same-origin", cache: "no-store" })
-        .then(async response => {
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || "تعذر الاتصال بموصل GitHub.");
-          const list = Array.isArray(data.repositories) ? data.repositories as Repository[] : [];
-          setRepositories(list);
-          if (!list.length) setError("لا توجد مستودعات متاحة. تحقق من ربط GitHub واختيار المستودعات المسموح بها.");
-        }).catch(cause => setError(cause instanceof Error ? cause.message : "تعذر تحميل مستودعات GitHub."));
+      void loadRepositories();
     }).catch(() => window.location.replace("/auth/sign-in"));
   }, []);
+
+  async function loadRepositories() {
+    setRepositoriesLoading(true);
+    setConnectionError("");
+    setError("");
+    try {
+      const response = await fetch("/api/integrations/github/repositories", { credentials: "same-origin", cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "تعذر الاتصال بموصل GitHub.");
+      const list = Array.isArray(data.repositories) ? data.repositories as Repository[] : [];
+      setRepositories(list);
+      setSelectedRepo(current => current && list.some(item => item.id === current.id) ? list.find(item => item.id === current.id) || null : list.length === 1 ? list[0] : null);
+      if (!list.length) setConnectionError("لم يمنح تطبيق ONE AI وصولاً إلى أي مستودع بعد. افتح تفويض GitHub واختر المستودعات، ثم ارجع واضغط إعادة الفحص.");
+    } catch (cause) {
+      setConnectionError(cause instanceof Error ? cause.message : "تعذر تحميل مستودعات GitHub.");
+    } finally {
+      setRepositoriesLoading(false);
+    }
+  }
 
   async function githubAction(action: string, repository: string, payload: Record<string, string>) {
     const response = await fetch("/api/integrations/github/actions", {
@@ -107,9 +121,9 @@ export default function GitHubAgentPage() {
       }
 
       const repoMention = repositories.find(item => value.toLowerCase().includes(item.fullName.toLowerCase()) || value.toLowerCase().includes(item.fullName.split("/")[1].toLowerCase()));
-      const chosen = repoMention || (repositories.length === 1 ? repositories[0] : null);
+      const chosen = repoMention || selectedRepo || (repositories.length === 1 ? repositories[0] : null);
       if (!chosen) {
-        setMessages(current => [...current, { role: "assistant", content: repositories.length ? "لدي أكثر من مستودع متاح. اكتب اسم المستودع كما يظهر في GitHub داخل رسالتك، وسأتابع دون الحاجة إلى قوائم أو حقول إضافية." : "لا يوجد مستودع GitHub متاح حالياً. تحقق من الربط والصلاحيات أولاً." }]);
+        setMessages(current => [...current, { role: "assistant", content: repositories.length ? "اختر المستودع من الخيارات الظاهرة أعلى المحادثة، ولن تحتاج إلى كتابة اسمه." : "لم يكتمل تفويض GitHub بعد. استخدم زر «تفويض GitHub» أعلى المحادثة، ثم أعد فحص المستودعات." }]);
         return;
       }
       setSelectedRepo(chosen);
@@ -161,8 +175,20 @@ export default function GitHubAgentPage() {
         <p style={{ color: "#9aabc0", lineHeight: 1.8, fontSize: 13 }}>اطلب ما تريد بلغة طبيعية. لا توجد قوائم إدارة أو حقول فرعية؛ يطلب الوكيل موافقتك قبل أي كتابة.</p>
       </div>
       <section style={{ ...panel, flex: 1, minHeight: 360, display: "flex", flexDirection: "column", gap: 14 }}>
-        <div style={{ color: "#8da2b9", fontSize: 12 }}>{repositories.length ? "موصل GitHub متاح · " + repositories.length + " مستودع" : "جارٍ التحقق من اتصال GitHub…"}</div>
-        {selectedRepo && <div style={{ color: "#70dce8", fontSize: 12 }}>المستودع الحالي: {selectedRepo.fullName}</div>}
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          <div style={{ color: "#8da2b9", fontSize: 12 }}>{repositoriesLoading ? "جارٍ التحقق من تفويض GitHub…" : repositories.length ? "تم ربط GitHub · " + repositories.length + " مستودع متاح" : "لم يتم العثور على مستودعات مفوّضة بعد"}</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <a href="https://github.com/apps/one-ai-github/installations/new" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", padding: "9px 12px", borderRadius: 9, background: "rgba(112,220,232,.12)", border: "1px solid rgba(112,220,232,.4)", color: "#70dce8", textDecoration: "none", fontSize: 12, fontWeight: 700 }}>تفويض / إدارة وصول GitHub ↗</a>
+            <button type="button" onClick={() => void loadRepositories()} disabled={repositoriesLoading} style={{ padding: "9px 12px", borderRadius: 9, border: "1px solid rgba(160,190,230,.22)", background: "#101b2b", color: "#d8e5f4", fontSize: 12, cursor: "pointer", opacity: repositoriesLoading ? .55 : 1 }}>إعادة فحص المستودعات</button>
+          </div>
+        </div>
+        {connectionError && <div role="status" style={{ padding: 12, borderRadius: 10, background: "rgba(231,196,122,.08)", border: "1px solid rgba(231,196,122,.25)", color: "#e7c47a", fontSize: 12, lineHeight: 1.8 }}>{connectionError}<div style={{ marginTop: 5 }}>ستظهر موافقة GitHub الرسمية خارج ONE AI؛ لا تدخل كلمة مرورك أو أي رمز وصول داخل المحادثة.</div></div>}
+        {repositories.length > 0 && <div style={{ display: "grid", gap: 8 }}>
+          <div style={{ color: "#9aabc0", fontSize: 12 }}>اختر المستودع الذي تريد أن يعمل عليه الوكيل:</div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {repositories.map(repository => <button key={repository.id} type="button" onClick={() => setSelectedRepo(repository)} aria-pressed={selectedRepo?.id === repository.id} style={{ padding: "9px 12px", borderRadius: 9, border: selectedRepo?.id === repository.id ? "1px solid #70dce8" : "1px solid rgba(160,190,230,.2)", background: selectedRepo?.id === repository.id ? "rgba(112,220,232,.16)" : "#0b1421", color: selectedRepo?.id === repository.id ? "#70dce8" : "#c4d1e0", cursor: "pointer", fontSize: 12 }}>{repository.fullName}{repository.private ? " · خاص" : ""}</button>)}
+          </div>
+        </div>}
         <div style={{ display: "grid", gap: 14 }}>
           {messages.map((message, index) => <article key={index} style={{ display: "flex", gap: 10, alignItems: "flex-start", justifyContent: message.role === "user" ? "flex-start" : "flex-end" }}>
             <div style={{ maxWidth: "88%", borderRadius: 14, padding: "12px 14px", background: message.role === "user" ? "rgba(65,112,160,.22)" : "rgba(112,220,232,.08)", border: "1px solid rgba(160,190,230,.13)", lineHeight: 1.9, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
