@@ -8,7 +8,8 @@ type ProposedFile = { path: string; content: string; summary?: string };
 type Proposal = { repository: string; base: string; task: string; summary: string; files: ProposedFile[]; tests: string[]; risks: string[] };
 
 const panel: CSSProperties = { border: "1px solid rgba(112,220,232,.25)", borderRadius: 16, background: "rgba(8,16,28,.98)", padding: 16, marginBottom: 12, color: "#f4f7fb" };
-const isAuthorizationRequest = (value: string) => /authorize|authorization|connect.{0,12}github|تفويض|فوّض|فوض|اربط|ربط/i.test(value);\nconst isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug|publish|push|commit|deploy|write|generate|test|run)\b|أصلح|اصلح|تصحيح|صحح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|انشر|النشر|نشر|ارفع|رفع|احفظ|حفظ|برمج|طوّر|طور|أنشئ|انشئ|ابن|بناء|اكتب|اختبر|شغّل|شغل/i.test(value);
+const isAuthorizationRequest = (value: string) => /authorize|authorization|connect.{0,12}github|تفويض|فوّض|فوض|اربط|ربط/i.test(value);
+const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug|publish|push|commit|deploy|write|generate|test|run)\b|أصلح|اصلح|تصحيح|صحح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|انشر|النشر|نشر|ارفع|رفع|احفظ|حفظ|برمج|طوّر|طور|أنشئ|انشئ|ابن|بناء|اكتب|اختبر|شغّل|شغل/i.test(value);
 const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code|status|list|show)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود|تحقق|اعرض|أظهر|اظهر|حالة|استعرض/i.test(value);
 
 function parseProposal(value: string): { summary: string; files: ProposedFile[]; tests: string[]; risks: string[] } {
