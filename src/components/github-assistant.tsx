@@ -136,6 +136,11 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       const chosen = selectedRepo && availableRepositories.some(repo => repo.id === selectedRepo.id)
         ? selectedRepo
         : namedRepository || (availableRepositories.length === 1 ? availableRepositories[0] : null);
+      if (!wantsChange && !wantsInspect && namedRepository) {
+        setSelectedRepo(namedRepository);
+        setMessages(current => [...current, { role: "assistant", content: (ar ? "تم اختيار المستودع " : "Selected repository: ") + namedRepository.fullName + (ar ? ". أخبرني الآن بما تريد فحصه أو تنفيذه." : ". Tell me what you want me to inspect or change.") }]);
+        return;
+      }
       if (namedRepository && namedRepository.id !== selectedRepo?.id) setSelectedRepo(namedRepository);
 
       if (!wantsChange && !wantsInspect) {
