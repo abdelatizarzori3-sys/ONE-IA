@@ -121,7 +121,8 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
         setMessages(current => [...current, { role: "assistant", content: ar ? "ألغيت الاقتراح. لم أغيّر أي شيء في GitHub." : "Proposal cancelled. Nothing was changed in GitHub." }]); return;
       }
 
-      const wantsAuthorization = isAuthorizationRequest(value);\n      const wantsChange = isChangeRequest(value);
+      const wantsAuthorization = isAuthorizationRequest(value);
+      const wantsChange = isChangeRequest(value);
       const wantsInspect = isInspectionRequest(value);
       let availableRepositories = repositories;
       let currentAuthorizationUrl = authorizationUrl;
