@@ -82,14 +82,21 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
 
   async function applyProposal(current: Proposal) {
     const branch = "one-ai/delegated-" + new Date().toISOString().slice(0, 10) + "-" + Math.random().toString(36).slice(2, 7);
+    setStatus(ar ? "تثبيت موافقتك على الملفات المحددة…" : "Securing your approval for the exact proposed files…");
+    const approval = await githubAction("approve_proposal", current.repository, {
+      branch, base: current.base,
+      files: JSON.stringify(current.files.map(file => ({ path: file.path, content: file.content }))),
+    });
+    if (typeof approval.approvalToken !== "string" || !approval.approvalToken) throw new Error(ar ? "تعذر تثبيت الموافقة الآمنة. لم يتم تعديل GitHub." : "Could not secure the approval token. GitHub was not changed.");
+    const approvalToken = approval.approvalToken as string;
     setStatus(ar ? "إنشاء فرع عمل مستقل…" : "Creating an isolated work branch…");
-    await githubAction("create_branch", current.repository, { branch, base: current.base });
+    await githubAction("create_branch", current.repository, { branch, base: current.base, approvalToken });
     for (let i = 0; i < current.files.length; i++) {
       setStatus((ar ? "حفظ الملف " : "Saving file ") + (i + 1) + "/" + current.files.length + ": " + current.files[i].path);
-      await githubAction("commit_file", current.repository, { branch, path: current.files[i].path, content: current.files[i].content });
+      await githubAction("commit_file", current.repository, { branch, path: current.files[i].path, content: current.files[i].content, approvalToken });
     }
     setStatus(ar ? "فتح طلب مراجعة…" : "Opening a pull request…");
-    const pr = await githubAction("create_pull_request", current.repository, { head: branch, base: current.base, title: "ONE AI: " + current.task.slice(0, 150), description: "## Summary\n" + current.summary + "\n\n## Files\n" + current.files.map(file => "- " + file.path + (file.summary ? ": " + file.summary : "")).join("\n") + "\n\n## Suggested tests\n" + current.tests.map(item => "- " + item).join("\n") + "\n\n## Risks\n" + current.risks.map(item => "- " + item).join("\n") + "\n\nNot merged automatically." });
+    const pr = await githubAction("create_pull_request", current.repository, { head: branch, base: current.base, approvalToken, title: "ONE AI: " + current.task.slice(0, 150), description: "## Summary\n" + current.summary + "\n\n## Files\n" + current.files.map(file => "- " + file.path + (file.summary ? ": " + file.summary : "")).join("\n") + "\n\n## Suggested tests\n" + current.tests.map(item => "- " + item).join("\n") + "\n\n## Risks\n" + current.risks.map(item => "- " + item).join("\n") + "\n\nNot merged automatically." });
     setProposal(null);
     setMessages(currentMessages => [...currentMessages, { role: "assistant", content: (ar ? "تم إنشاء فرع مستقل وفتح Pull Request للمراجعة. لم يتم الدمج.\n" : "Created an isolated branch and opened a pull request for review. It was not merged.\n") + (pr.url || "") }]);
   }
