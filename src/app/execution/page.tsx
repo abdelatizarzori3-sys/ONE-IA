@@ -24,10 +24,10 @@ export default function ExecutionPage() {
         <a href="/" style={{ color: "#aab9cc", textDecoration: "none", fontSize: 13 }}>العودة إلى المحادثة ←</a>
       </header>
       <section style={{ maxWidth: 720, margin: "12vh auto 0" }}>
-        <a href="/github-agent" style={{ ...panel, display: "block", textDecoration: "none", color: "inherit" }}>
+        <a href="/?github=open" style={{ ...panel, display: "block", textDecoration: "none", color: "inherit" }}>
           <b style={{ color: "#70dce8", fontSize: 20 }}>✧ GitHub</b>
-          <p style={{ color: "#c0ccda", lineHeight: 1.9, fontSize: 14 }}>افتح محادثة وكيل GitHub، واكتب المهمة التي تريد تنفيذها بلغة طبيعية. سيفحص الوكيل المستودع ويعرض خطة، ثم يطلب موافقتك قبل إجراء أي تغيير.</p>
-          <span style={{ color: "#70dce8", fontSize: 13 }}>فتح محادثة GitHub ←</span>
+          <p style={{ color: "#c0ccda", lineHeight: 1.9, fontSize: 14 }}>ارجع إلى المحادثة الرئيسية واكتب طلب GitHub مباشرة. سيفحص الوكيل المستودع ويعرض خطة، ثم يطلب موافقتك قبل إجراء أي تغيير.</p>
+          <span style={{ color: "#70dce8", fontSize: 13 }}>فتح داخل المحادثة الرئيسية ←</span>
         </a>
       </section>
     </main>
