@@ -8,8 +8,8 @@ type ProposedFile = { path: string; content: string; summary?: string };
 type Proposal = { repository: string; base: string; task: string; summary: string; files: ProposedFile[]; tests: string[]; risks: string[] };
 
 const panel: CSSProperties = { border: "1px solid rgba(112,220,232,.25)", borderRadius: 16, background: "rgba(8,16,28,.98)", padding: 16, marginBottom: 12, color: "#f4f7fb" };
-const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug)\b|أصلح|اصلح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|برمج|طوّر|طور|أنشئ|انشئ/i.test(value);
-const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود/i.test(value);
+const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug|publish|push|commit|deploy|write|generate|test|run)\b|أصلح|اصلح|تصحيح|صحح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|انشر|النشر|نشر|ارفع|رفع|احفظ|حفظ|برمج|طوّر|طور|أنشئ|انشئ|ابن|بناء|اكتب|اختبر|شغّل|شغل/i.test(value);
+const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code|status|list|show)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود|تحقق|اعرض|أظهر|اظهر|حالة|استعرض/i.test(value);
 
 function parseProposal(value: string): { summary: string; files: ProposedFile[]; tests: string[]; risks: string[] } {
   const cleaned = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
@@ -25,7 +25,7 @@ function parseProposal(value: string): { summary: string; files: ProposedFile[];
   return { summary: String(parsed.summary || "اقتراح تغييرات"), files, tests: Array.isArray(parsed.tests) ? parsed.tests.map(String) : [], risks: Array.isArray(parsed.risks) ? parsed.risks.map(String) : [] };
 }
 
-export default function GitHubAssistant({ ar, onClose, messages, setMessages, conversationId, setConversationId, pendingRequest, onRequestHandled }: { ar: boolean; onClose: () => void; messages: Message[]; setMessages: Dispatch<SetStateAction<Message[]>>; conversationId: string | null; setConversationId: Dispatch<SetStateAction<string | null>>; pendingRequest: string; onRequestHandled: () => void }) {
+export default function GitHubAssistant({ ar, onClose, messages, setMessages, conversationId, setConversationId, pendingRequest, onRequestHandled, onBusyChange }: { ar: boolean; onClose: () => void; messages: Message[]; setMessages: Dispatch<SetStateAction<Message[]>>; conversationId: string | null; setConversationId: Dispatch<SetStateAction<string | null>>; pendingRequest: string; onRequestHandled: () => void; onBusyChange: (busy: boolean) => void }) {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [selectedRepo, setSelectedRepo] = useState<Repository | null>(null);
   const [authorizationUrl, setAuthorizationUrl] = useState("");
