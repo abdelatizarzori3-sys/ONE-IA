@@ -73,7 +73,21 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("github") === "connected") { setGithubOpen(true); window.history.replaceState({}, "", window.location.pathname); }
+    if (params.get("github") === "connected") {
+      setGithubOpen(true);
+      try {
+        const raw = window.sessionStorage.getItem("one-ai:github-pending");
+        if (raw) {
+          const saved = JSON.parse(raw) as { text?: string; at?: number };
+          if (typeof saved.text === "string" && saved.text.trim() && typeof saved.at === "number" && Date.now() - saved.at < 10 * 60 * 1000) {
+            setBusy(true);
+            setPendingGithubRequest(saved.text);
+          }
+          window.sessionStorage.removeItem("one-ai:github-pending");
+        }
+      } catch { /* Continue without restoring a pending task if session storage is unavailable. */ }
+      window.history.replaceState({}, "", window.location.pathname);
+    }
   }, []);
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
