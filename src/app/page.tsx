@@ -85,7 +85,8 @@ export default function Home() {
     const githubContext = /github|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع/i.test(value)
       || messages.slice(-6).some(message => /github|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع/i.test(message.content));
     const githubAction = /\b(inspect|review|audit|scan|publish|push|commit|deploy|fix|modify|update|edit|implement|create)\b|انشر|النشر|نشر|ارفع|رفع|افحص|فحص|راجع|مراجعة|تدقيق|اصلح|أصلح|عدل|عدّل|تعديل|تعديلات|نفذ|نفّذ|احفظ|حفظ/i.test(value);
-    const githubIntent = githubContext && githubAction;
+    const githubArtifact = /code|source|file|files|project|repository|تعديلات|الكود|كود|ملف|ملفات|مشروع|برمجة/i.test(value);
+    const githubIntent = (githubContext || githubArtifact) && githubAction;
     if (githubIntent) {
       setDraft(""); setAttachedName(""); setError(""); setActive("Chat");
       setGithubOpen(true); setPendingGithubRequest(value);
