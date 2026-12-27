@@ -82,8 +82,10 @@ export default function Home() {
     // Let the authenticated server endpoint be the source of truth.
     // A client-side getSession() preflight can briefly report a stale session
     // and incorrectly reopen the sign-in dialog even when the cookie is valid.
-    const githubIntent = /(?:\bgithub\b|مستودع|مستودعي|المستودع|repository|repo|\bpublish\b|\bpush\b|commit|pull request|انشر|النشر|نشر|ارفع|رفع|افحص|فحص|راجع|تدقيق|اصلح|أصلح|عدل|عدّل|تعديل|تعديلات|برمج|كود|ملفات)/i.test(value)
-      && /(?:\bgithub\b|مستودع|مستودعي|المستودع|repository|repo|\bpublish\b|\bpush\b|commit|pull request|انشر|النشر|نشر|ارفع|رفع|افحص|فحص|راجع|تدقيق|اصلح|أصلح|عدل|عدّل|تعديل|تعديلات|برمج|كود|ملفات)/i.test(value);
+    const githubContext = /github|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع/i.test(value)
+      || messages.slice(-6).some(message => /github|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع/i.test(message.content));
+    const githubAction = /\b(inspect|review|audit|scan|publish|push|commit|deploy|fix|modify|update|edit|implement|create)\b|انشر|النشر|نشر|ارفع|رفع|افحص|فحص|راجع|مراجعة|تدقيق|اصلح|أصلح|عدل|عدّل|تعديل|تعديلات|نفذ|نفّذ|احفظ|حفظ/i.test(value);
+    const githubIntent = githubContext && githubAction;
     if (githubIntent) {
       setDraft(""); setAttachedName(""); setError(""); setActive("Chat");
       setGithubOpen(true); setPendingGithubRequest(value);
