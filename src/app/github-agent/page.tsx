@@ -28,6 +28,7 @@ export default function GitHubAgentPage() {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [repositoriesLoading, setRepositoriesLoading] = useState(true);
   const [connectionError, setConnectionError] = useState("");
+  const [authorizationUrl, setAuthorizationUrl] = useState("");
   const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: "مرحباً! أنا وكيل ONE AI المتخصص في GitHub. إذا لم يكن حسابك أو المستودعات مفوّضة بعد، ابدأ التفويض الرسمي من هنا داخل مساحة ONE AI. بعد الربط سأعرض المستودعات المتاحة لتختار منها، ثم أفحص طلبك وأطلب موافقتك قبل أي كتابة." }]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +56,12 @@ export default function GitHubAgentPage() {
     try {
       const response = await fetch("/api/integrations/github/repositories", { credentials: "same-origin", cache: "no-store" });
       const data = await response.json();
+      if (response.status === 409 && data.authorizationRequired && typeof data.authorizationUrl === "string") {
+        setRepositories([]); setSelectedRepo(null); setAuthorizationUrl(data.authorizationUrl);
+        setConnectionError("اربط حساب GitHub الشخصي. بعد الموافقة ستعود إلى ONE AI وتظهر مستودعاتك هنا."); return;
+      }
       if (!response.ok) throw new Error(data.error || "تعذر الاتصال بموصل GitHub.");
+      setAuthorizationUrl("");
       const list = Array.isArray(data.repositories) ? data.repositories as Repository[] : [];
       setRepositories(list);
       setSelectedRepo(current => current && list.some(item => item.id === current.id) ? list.find(item => item.id === current.id) || null : list.length === 1 ? list[0] : null);
@@ -172,13 +178,13 @@ export default function GitHubAgentPage() {
       <div style={{ marginBottom: 16 }}>
         <p style={{ color: "#70dce8", letterSpacing: 2, fontSize: 11, fontWeight: 800 }}>ONE AI · GITHUB DELEGATE</p>
         <h1 style={{ fontSize: "clamp(26px,4vw,38px)", margin: "6px 0" }}>محادثة وكيل GitHub</h1>
-        <p style={{ color: "#9aabc0", lineHeight: 1.8, fontSize: 13 }}>اطلب ما تريد بلغة طبيعية. لا توجد قوائم إدارة أو حقول فرعية؛ يطلب الوكيل موافقتك قبل أي كتابة.</p>
+        <p style={{ color: "#9aabc0", lineHeight: 1.8, fontSize: 13 }}>اربط حساب GitHub الخاص بك أولاً. مستودعاتك وتفويضك منفصلان عن بقية الزوار، ويطلب الوكيل موافقتك قبل أي كتابة.</p>
       </div>
       <section style={{ ...panel, flex: 1, minHeight: 360, display: "flex", flexDirection: "column", gap: 14 }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           <div style={{ color: "#8da2b9", fontSize: 12 }}>{repositoriesLoading ? "جارٍ التحقق من تفويض GitHub…" : repositories.length ? "تم ربط GitHub · " + repositories.length + " مستودع متاح" : "لم يتم العثور على مستودعات مفوّضة بعد"}</div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <a href="https://github.com/apps/one-ai-github/installations/new" target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", padding: "9px 12px", borderRadius: 9, background: "rgba(112,220,232,.12)", border: "1px solid rgba(112,220,232,.4)", color: "#70dce8", textDecoration: "none", fontSize: 12, fontWeight: 700 }}>تفويض / إدارة وصول GitHub ↗</a>
+            {authorizationUrl && <a href={authorizationUrl} style={{ display: "inline-block", padding: "9px 12px", borderRadius: 9, background: "rgba(112,220,232,.12)", border: "1px solid rgba(112,220,232,.4)", color: "#70dce8", textDecoration: "none", fontSize: 12, fontWeight: 700 }}>ربط حساب GitHub الخاص بي ↗</a>}
             <button type="button" onClick={() => void loadRepositories()} disabled={repositoriesLoading} style={{ padding: "9px 12px", borderRadius: 9, border: "1px solid rgba(160,190,230,.22)", background: "#101b2b", color: "#d8e5f4", fontSize: 12, cursor: "pointer", opacity: repositoriesLoading ? .55 : 1 }}>إعادة فحص المستودعات</button>
           </div>
         </div>
@@ -205,7 +211,7 @@ export default function GitHubAgentPage() {
           <button type="submit" disabled={busy || !draft.trim()} style={{ padding: "13px 17px", border: 0, borderRadius: 12, background: "linear-gradient(120deg,#70dce8,#8aa5ff)", color: "#07121d", fontWeight: 800, opacity: busy || !draft.trim() ? .55 : 1 }}>{busy ? "…" : "إرسال"}</button>
         </form>
       </section>
-      <p style={{ color: "#8093aa", fontSize: 11, lineHeight: 1.8, marginTop: 12 }}>يُنشأ فرع مستقل وتُمنع المسارات الحساسة على الخادم. لا حذف، لا تعديل للفرع الأساسي، ولا دمج تلقائي. الفحوصات الفعلية تعتمد على GitHub Actions.</p>
+      <p style={{ color: "#8093aa", fontSize: 11, lineHeight: 1.8, marginTop: 12 }}>يستخدم ONE AI تفويض GitHub الخاص بحسابك فقط. يُنشأ فرع مستقل وتُمنع المسارات الحساسة على الخادم. لا حذف، لا تعديل للفرع الأساسي، ولا دمج تلقائي. الفحوصات الفعلية تعتمد على GitHub Actions.</p>
     </section>
   </main>;
 }

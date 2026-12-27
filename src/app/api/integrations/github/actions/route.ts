@@ -6,7 +6,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
-const OWNER = "abdelatizarzori3-sys";
 const API = "https://api.github.com";
 const WORK_BRANCH = /^one-ai\/delegated-[A-Za-z0-9._-]{1,80}$/;
 const BLOCKED_PATHS = [
@@ -30,7 +29,7 @@ async function github(token: string, path: string, init?: RequestInit) {
   return data;
 }
 function validRepo(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value) && value.startsWith(`${OWNER}/`);
+  return typeof value === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value);
 }
 function validBranch(value: unknown): value is string {
   return typeof value === "string" && WORK_BRANCH.test(value) && !value.includes("..");
@@ -42,12 +41,13 @@ function blockedPath(path: string) {
 export async function POST(request: NextRequest) {
   try {
     const { data: session } = await auth.getSession();
-    if (!session?.user) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
+    if (!session?.user?.id) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
     const body = await request.json();
     const action = body?.action;
     const repository = body?.repository;
     if (!validRepo(repository)) return NextResponse.json({ error: "المستودع غير مسموح." }, { status: 400 });
-    const token = await getToken("github/one-ai-github", { subject: { type: "app" } });
+    const token = await getToken("github/one-ai-github", { subject: { type: "user", id: String(session.user.id) } });
+    await github(token, "/repos/" + repository);
 
     if (action === "create_branch") {
       const name = typeof body?.branch === "string" ? body.branch.trim() : "";

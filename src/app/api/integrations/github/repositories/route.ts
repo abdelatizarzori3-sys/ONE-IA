@@ -1,73 +1,58 @@
 import { NextResponse } from "next/server";
-import { getToken } from "@vercel/connect";
+import { getToken, startAuthorization, UserAuthorizationRequiredError } from "@vercel/connect";
 import { auth } from "@/lib/auth/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type GitHubRepository = {
-  id: number;
-  name: string;
-  full_name: string;
-  private: boolean;
-  html_url: string;
-  default_branch: string;
-  updated_at: string;
-};
+type GitHubRepository = { id: number; name: string; full_name: string; private: boolean; html_url: string; default_branch: string; updated_at: string };
+
+async function githubGet(token: string, path: string) {
+  const response = await fetch("https://api.github.com" + path, {
+    headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + token, "X-GitHub-Api-Version": "2022-11-28" },
+    cache: "no-store", signal: AbortSignal.timeout(15000),
+  });
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error("GitHub API request failed"), { status: response.status });
+  return data;
+}
 
 export async function GET() {
   try {
     const { data: session } = await auth.getSession();
-    if (!session?.user) {
-      return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
+    if (!session?.user?.id) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
+    const subject = { type: "user" as const, id: String(session.user.id) };
+    let token: string;
+    try { token = await getToken("github/one-ai-github", { subject }); }
+    catch (error) {
+      if (!(error instanceof UserAuthorizationRequiredError)) throw error;
+      const { url } = await startAuthorization("github/one-ai-github", { subject }, { callbackUrl: "https://one-ai-seven.vercel.app/github-agent?github=connected" });
+      return NextResponse.json({ connected: false, authorizationRequired: true, authorizationUrl: url, error: "اربط حساب GitHub الخاص بك للمتابعة." }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
-
-    // Vercel Connect owns provider credentials; tokens are never returned to the browser.
-    const token = await getToken("github/one-ai-github", {
-      subject: { type: "app" },
-    });
-    const response = await fetch(
-      "https://api.github.com/installation/repositories?per_page=30",
-      {
-        headers: {
-          Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${token}`,
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
-        cache: "no-store",
-        signal: AbortSignal.timeout(15000),
+    const installations: Array<{ id: number }> = [];
+    for (let page = 1; page <= 10; page++) {
+      const payload = await githubGet(token, "/user/installations?per_page=100&page=" + page) as { installations?: Array<{ id: number }> };
+      const batch = payload.installations ?? [];
+      installations.push(...batch);
+      if (batch.length < 100) break;
+    }
+    const byId = new Map<number, GitHubRepository>();
+    for (const installation of installations) {
+      let installationCount = 0;
+      for (let page = 1; page <= 10; page++) {
+        const payload = await githubGet(token, "/user/installations/" + installation.id + "/repositories?per_page=100&page=" + page) as { repositories?: GitHubRepository[]; total_count?: number };
+        const batch = payload.repositories ?? [];
+        for (const repository of batch) byId.set(repository.id, repository);
+        installationCount += batch.length;
+        if (batch.length < 100 || installationCount >= (payload.total_count ?? 0)) break;
       }
-    );
-
-    if (!response.ok) {
-      console.error("ONE AI GitHub connector request failed", { status: response.status });
-      return NextResponse.json(
-        { error: "تعذر قراءة مستودعات GitHub. تحقق من تثبيت التطبيق وصلاحياته." },
-        { status: response.status === 401 || response.status === 403 ? 503 : 502 }
-      );
     }
-
-    const payload = await response.json() as { repositories?: GitHubRepository[] };
-    const repositories = (payload.repositories ?? []).map((repository) => ({
-      id: repository.id,
-      name: repository.name,
-      fullName: repository.full_name,
-      private: repository.private,
-      url: repository.html_url,
-      defaultBranch: repository.default_branch,
-      updatedAt: repository.updated_at,
+    const repositories = [...byId.values()].sort((a,b) => b.updated_at.localeCompare(a.updated_at)).map(repository => ({
+      id: repository.id, name: repository.name, fullName: repository.full_name, private: repository.private, url: repository.html_url, defaultBranch: repository.default_branch, updatedAt: repository.updated_at,
     }));
-
-    return NextResponse.json(
-      { connected: true, provider: "github", repositories },
-      { headers: { "Cache-Control": "no-store" } }
-    );
+    return NextResponse.json({ connected: true, provider: "github", repositories }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "unknown";
-    console.error("ONE AI GitHub connector unavailable", { message });
-    return NextResponse.json(
-      { connected: false, error: "موصل GitHub غير مهيأ أو لم تتم الموافقة على الاتصال بعد." },
-      { status: 503, headers: { "Cache-Control": "no-store" } }
-    );
+    console.error("ONE AI delegated GitHub repository request failed", { message: error instanceof Error ? error.message : "unknown" });
+    return NextResponse.json({ connected: false, error: "تعذر تحميل مستودعات GitHub لهذا الحساب. أعد ربط GitHub أو تحقق من صلاحيات التطبيق." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 }

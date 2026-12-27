@@ -6,7 +6,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 45;
 
-const OWNER = "abdelatizarzori3-sys";
 const API = "https://api.github.com";
 const MAX_FILES = 10;
 const MAX_TOTAL_CHARS = 6500;
@@ -14,7 +13,7 @@ const TEXT_FILE = /\.(tsx?|jsx?|mjs|cjs|json|md|yml|yaml|toml|css|scss|html|sql|
 const SENSITIVE_PATH = /(^|\/)(?:\.env(?:\..*)?|secrets?|credentials?|certs?|private[-_]?keys?)(\/|$)|(^|\/)(?:[^/]*(?:secret|credential|private[-_]?key|service[-_]?account|firebase.*admin)[^/]*|id_rsa(?:\.pub)?|id_ed25519(?:\.pub)?|\.npmrc|\.netrc|\.pem|\.key|\.p12|\.pfx|\.keystore|\.jks)$/i;
 
 function validRepo(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value) && value.startsWith(OWNER + "/");
+  return typeof value === "string" && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value);
 }
 function validRef(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 120 && /^[A-Za-z0-9._/-]+$/.test(value) && !value.includes("..");
@@ -33,13 +32,14 @@ async function github(token: string, path: string) {
 export async function POST(request: NextRequest) {
   try {
     const { data: session } = await auth.getSession();
-    if (!session?.user) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
+    if (!session?.user?.id) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
     const body = await request.json();
     const repository = body?.repository;
     const ref = body?.ref;
     if (!validRepo(repository) || !validRef(ref)) return NextResponse.json({ error: "المستودع أو الفرع غير صالح." }, { status: 400 });
 
-    const token = await getToken("github/one-ai-github", { subject: { type: "app" } });
+    const token = await getToken("github/one-ai-github", { subject: { type: "user", id: String(session.user.id) } });
+    await github(token, "/repos/" + repository);
     const tree = await github(token, `/repos/${repository}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
     const entries = Array.isArray(tree.tree) ? tree.tree : [];
     const priority = (path: string) => /^(README\.md|package\.json|pnpm-lock\.yaml|yarn\.lock|package-lock\.json|tsconfig\.json|next\.config\.[^/]+|src\/app\/page\.tsx)$/i.test(path) ? 0 : 1;
