@@ -22,11 +22,13 @@ export async function GET(request: NextRequest) {
     const { data: session } = await auth.getSession();
     if (!session?.user?.id) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
     const subject = { type: "user" as const, id: String(session.user.id) };
+    // "*" avoids falling back to the connector owner installation for visitor accounts.
+    const tokenParams = { subject, installationId: "*" };
     let token: string;
-    try { token = await getToken("github/one-ai-github", { subject }); }
+    try { token = await getToken("github/one-ai-github", tokenParams); }
     catch (error) {
       if (!(error instanceof UserAuthorizationRequiredError)) throw error;
-      const { url } = await startAuthorization("github/one-ai-github", { subject }, { callbackUrl: new URL("/?github=connected", request.url).toString() });
+      const { url } = await startAuthorization("github/one-ai-github", tokenParams, { callbackUrl: new URL("/?github=connected", request.url).toString() });
       return NextResponse.json({ connected: false, authorizationRequired: true, authorizationUrl: url, error: "اربط حساب GitHub الخاص بك للمتابعة." }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
     const installations: Array<{ id: number }> = [];
