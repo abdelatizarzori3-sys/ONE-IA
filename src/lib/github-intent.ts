@@ -1,0 +1,20 @@
+type RecentMessage = { role?: string; content?: string };
+
+const GITHUB_CONTEXT = /github|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع/i;
+const ACTION = /\b(inspect|review|audit|scan|publish|push|commit|deploy|fix|modify|update|edit|implement|create|build|debug|add|remove|refactor|repair|write|generate|test|run)\b|انشر|النشر|نشر|ارفع|رفع|افحص|فحص|راجع|مراجعة|تدقيق|تحقق|اصلح|أصلح|تصحيح|صحح|عدل|عدّل|تعديل|تعديلات|نفذ|نفّذ|احفظ|حفظ|بناء|ابن|برمج|اكتب|اختبر|شغل|شغّل/i;
+const CODE_SIGNAL = /code|source|file|files|software|application|app|bug|error|program|تعديلات|الكود|كود|ملف|ملفات|برمجة|تطبيق|برنامج|خطأ|أخطاء|مشكلة/i;
+const PROJECT_BUILD = /project|website|موقع|مشروع/i;
+const BUILD_ACTION = /\b(build|create|implement|deploy|fix|modify|update|debug)\b|برمج|بناء|انشئ|أنشئ|نفذ|نفّذ|اصلح|أصلح/i;
+const CREATIVE_ONLY = /logo|image|poster|thumbnail|video|design|شعار|صورة|ملصق|فيديو|تصميم/i;
+
+export function shouldRouteToGitHubIntent(value: string, recentMessages: RecentMessage[] = []) {
+  const request = value.trim();
+  if (!request || !ACTION.test(request)) return false;
+  const recentContext = recentMessages.slice(-6).some(message => typeof message.content === "string" && GITHUB_CONTEXT.test(message.content));
+  const githubContext = GITHUB_CONTEXT.test(request) || recentContext;
+  const hasCodeSignal = CODE_SIGNAL.test(request);
+  const projectBuildSignal = PROJECT_BUILD.test(request) && BUILD_ACTION.test(request);
+  const creativeOnly = CREATIVE_ONLY.test(request) && !hasCodeSignal && !githubContext;
+  const githubArtifact = hasCodeSignal || (projectBuildSignal && !creativeOnly);
+  return githubContext || githubArtifact;
+}
