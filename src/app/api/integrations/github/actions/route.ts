@@ -47,7 +47,10 @@ export async function POST(request: NextRequest) {
     const action = body?.action;
     const repository = body?.repository;
     if (!validRepo(repository)) return NextResponse.json({ error: "المستودع غير مسموح." }, { status: 400 });
-    const token = await getToken("github/one-ai-github", { subject: { type: "user", id: String(session.user.id) } });
+    const token = await getToken("github/one-ai-github", {
+      subject: { type: "user", id: String(session.user.id) },
+      installationId: "*",
+    });
     await github(token, "/repos/" + repository);
 
     if (action === "approve_proposal") {
