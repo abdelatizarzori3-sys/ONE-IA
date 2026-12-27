@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth/client";
 import GitHubAssistant from "@/components/github-assistant";
+import { shouldRouteToGitHubIntent } from "@/lib/github-intent";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Conversation = { id: string; title: string; updated_at: string };
@@ -19,6 +20,8 @@ export default function Home() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [githubOpen, setGithubOpen] = useState(false);
+  const [pendingGithubRequest, setPendingGithubRequest] = useState("");
+  const handleGithubRequestHandled = useCallback(() => setPendingGithubRequest(""), []);
   const [error, setError] = useState("");
   const [language, setLanguage] = useState<"EN" | "AR">("EN");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
@@ -70,7 +73,21 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("github") === "connected") { setGithubOpen(true); window.history.replaceState({}, "", window.location.pathname); }
+    if (params.get("github") === "connected") {
+      setGithubOpen(true);
+      try {
+        const raw = window.sessionStorage.getItem("one-ai:github-pending");
+        if (raw) {
+          const saved = JSON.parse(raw) as { text?: string; at?: number };
+          if (typeof saved.text === "string" && saved.text.trim() && typeof saved.at === "number" && Date.now() - saved.at < 10 * 60 * 1000) {
+            setBusy(true);
+            setPendingGithubRequest(saved.text);
+          }
+          window.sessionStorage.removeItem("one-ai:github-pending");
+        }
+      } catch { /* Continue without restoring a pending task if session storage is unavailable. */ }
+      window.history.replaceState({}, "", window.location.pathname);
+    }
   }, []);
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
@@ -81,6 +98,12 @@ export default function Home() {
     // Let the authenticated server endpoint be the source of truth.
     // A client-side getSession() preflight can briefly report a stale session
     // and incorrectly reopen the sign-in dialog even when the cookie is valid.
+    const githubIntent = shouldRouteToGitHubIntent(value, messages);
+    if (githubIntent) {
+      setDraft(""); setAttachedName(""); setError(""); setActive("Chat");
+      setBusy(true); setGithubOpen(true); setPendingGithubRequest(value);
+      return;
+    }
     const next: Message[] = [...messages, { role: "user", content: value }];
     setDraft(""); setAttachedName(""); setError(""); setBusy(true); setActive("Chat");
     try {
@@ -260,7 +283,7 @@ export default function Home() {
           <div className="orb-wrap"><div className="orb"><div className="orb-core"></div></div><div className="orb-caption">ONE AI <span>•</span> {ar ? "جاهز عندما تكون مستعداً" : "READY WHEN YOU ARE"}</div></div>
           <div className="suggestions">{prompts.map((p, i) => <button key={p} className="suggestion" onClick={() => void send(ar ? ["ابحث بعمق في موضوع","اكتب بريداً إلكترونياً احترافياً","ساعدني في بناء وتصحيح الكود","خطط لمشروعي القادم"][i] : p)}><span className="suggest-icon">{["⌕","✎","⌘","✧"][i]}</span><span>{ar ? ["ابحث بعمق في موضوع","اكتب بريداً احترافياً","أنشئ وصحح الكود","خطط لمشروعك القادم"][i] : p}</span><b>↗</b></button>)}</div>
         </> : <div className="conversation"><div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><div className="eyebrow"><span className="live-dot"></span>{agentName ? (ar ? `محادثة مع ${agentName}` : `CHAT WITH ${agentName}`) : (ar ? "محادثة جديدة · ONE AI" : "ONE AI · NEW CHAT")}</div><div style={{ display: "flex", gap: 8 }}><button type="button" className="icon-btn" onClick={() => void copyConversation()}>{ar ? "نسخ المحادثة" : "Copy chat"}</button><button type="button" className="icon-btn" onClick={exportConversation}>{ar ? "تصدير TXT" : "Export TXT"}</button></div></div>{messages.map((m,i) => <article key={i} className={`message ${m.role}`}><div className="message-avatar">{m.role === "user" ? "A" : "✳"}</div><div><div className="message-role">{m.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}</div><div className="message-text">{m.content}</div></div></article>)}{busy && <div className="thinking"><span></span><span></span><span></span>{ar ? "يفكر ONE AI..." : "ONE AI is thinking..."}</div>}<div ref={bottom}/></div>}
-        {githubOpen && <GitHubAssistant ar={ar} onClose={() => setGithubOpen(false)} messages={messages} setMessages={setMessages} conversationId={conversationId} setConversationId={setConversationId} />}
+        {githubOpen && <GitHubAssistant ar={ar} onClose={() => setGithubOpen(false)} messages={messages} setMessages={setMessages} conversationId={conversationId} setConversationId={setConversationId} pendingRequest={pendingGithubRequest} onRequestHandled={handleGithubRequestHandled} onBusyChange={setBusy} />}
         <form className="composer" onSubmit={submit}><textarea aria-label={ar ? "اكتب رسالتك إلى ONE AI" : "Write your message to ONE AI"} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={keyDown} placeholder={ar ? "اسأل أي شيء. ما الذي تريد العمل عليه؟" : "Ask anything. What would you like to work on?"} rows={2} /><div className="composer-footer"><div className="composer-tools"><input ref={fileInput} type="file" accept=".txt,.md,.csv,.json,.xml,.log,text/plain,text/markdown,text/csv,application/json,application/xml" hidden onChange={e => void handleAttachment(e.target.files?.[0])} /><button type="button" aria-label={ar ? "إرفاق ملف نصي" : "Attach a text file"} title={ar ? "إرفاق ملف" : "Attach file"} onClick={() => fileInput.current?.click()}><span aria-hidden="true">＋</span> <span>{ar ? "إرفاق" : "Attach"}</span></button><button type="button" aria-label={ar ? "البحث على الويب" : "Web search"} title={ar ? "البحث على الويب" : "Web search"} onClick={() => { const query = draft.trim(); if (!query) { setError(ar ? "اكتب موضوع البحث أولاً." : "Enter a search topic first."); return; } window.location.href = `/search?q=${encodeURIComponent(query)}`; }}><span aria-hidden="true">◎</span> <span>{ar ? "بحث الويب" : "Web search"}</span></button><button type="button" aria-label={ar ? "البحث العميق" : "Deep research"} title={ar ? "البحث العميق" : "Deep research"} onClick={() => { const query = draft.trim(); if (!query) { setError(ar ? "اكتب موضوع البحث أولاً." : "Enter a research topic first."); return; } window.location.href = `/research?q=${encodeURIComponent(query)}`; }}><span aria-hidden="true">⌕</span> <span>{ar ? "بحث عميق" : "Research"}</span></button><button type="button" aria-label="GitHub" title="GitHub" onClick={() => setGithubOpen(value => !value)} aria-expanded={githubOpen}><span aria-hidden="true">⌘</span> <span>GitHub</span></button></div><button className="send" type="submit" aria-label={ar ? "إرسال الرسالة" : "Send message"} title={ar ? "إرسال" : "Send"} disabled={!draft.trim() || busy}>{busy ? "…" : "↑"}</button></div></form>
         {error && <div className="error-note" role="status">{error}<button type="button" aria-label={ar ? "إغلاق التنبيه" : "Dismiss alert"} onClick={() => setError("")}>×</button></div>}
         <div className="disclaimer">{attachedName ? (ar ? "ملف مرفق: " : "Attached: ") + attachedName + " · " : ""}{ar ? "قد يخطئ ONE AI. تحقق من المعلومات المهمة قبل اتخاذ أي إجراء." : "ONE AI can make mistakes. Verify important information before acting."}</div>

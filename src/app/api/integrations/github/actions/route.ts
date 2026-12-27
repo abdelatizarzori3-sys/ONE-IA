@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getToken } from "@vercel/connect";
 import { auth } from "@/lib/auth/server";
+import { createGitHubApprovalToken, hashApprovedContent, verifyGitHubApprovalToken } from "@/lib/github-approval";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,10 +50,40 @@ export async function POST(request: NextRequest) {
     const token = await getToken("github/one-ai-github", { subject: { type: "user", id: String(session.user.id) } });
     await github(token, "/repos/" + repository);
 
+    if (action === "approve_proposal") {
+      const branch = typeof body?.branch === "string" ? body.branch.trim() : "";
+      const base = typeof body?.base === "string" ? body.base.trim() : "";
+      let requestedFiles: unknown = body?.files;
+      if (typeof requestedFiles === "string") {
+        try { requestedFiles = JSON.parse(requestedFiles); } catch { requestedFiles = null; }
+      }
+      if (!validBranch(branch) || !base || base.length > 120 || !/^[A-Za-z0-9._/-]+$/.test(base) || base.includes("..") || !Array.isArray(requestedFiles) || requestedFiles.length < 1 || requestedFiles.length > 5) {
+        return NextResponse.json({ error: "بيانات الموافقة غير صالحة." }, { status: 400 });
+      }
+      const approvedFiles: Array<{ path: string; sha256: string }> = [];
+      const seen = new Set<string>();
+      for (const file of requestedFiles) {
+        if (!file || typeof file.path !== "string" || typeof file.content !== "string" || blockedPath(file.path) || file.content.length < 1 || Buffer.byteLength(file.content, "utf8") > 120000 || seen.has(file.path)) {
+          return NextResponse.json({ error: "تحتوي الموافقة على ملف غير صالح أو مكرر أو محظور." }, { status: 400 });
+        }
+        seen.add(file.path);
+        approvedFiles.push({ path: file.path, sha256: hashApprovedContent(file.content) });
+      }
+      const approvalToken = createGitHubApprovalToken({
+        userId: String(session.user.id), repository, base, branch, files: approvedFiles,
+      });
+      return NextResponse.json({ success: true, approvalToken, expiresInSeconds: 600 }, { headers: { "Cache-Control": "no-store" } });
+    }
+
+    const approval = verifyGitHubApprovalToken(body?.approvalToken);
+    if (!approval || approval.userId !== String(session.user.id) || approval.repository !== repository) {
+      return NextResponse.json({ error: "الموافقة غير صالحة أو انتهت صلاحيتها. اعرض الاقتراح ووافق عليه من جديد." }, { status: 403 });
+    }
+
     if (action === "create_branch") {
       const name = typeof body?.branch === "string" ? body.branch.trim() : "";
       const base = typeof body?.base === "string" ? body.base.trim() : "";
-      if (!validBranch(name) || !base || base.length > 120 || !/^[A-Za-z0-9._/-]+$/.test(base) || base.includes("..")) {
+      if (!validBranch(name) || !base || base.length > 120 || !/^[A-Za-z0-9._/-]+$/.test(base) || base.includes("..") || approval.branch !== name || approval.base !== base) {
         return NextResponse.json({ error: "فرع العمل أو الفرع الأساسي غير صالح." }, { status: 400 });
       }
       const source = await github(token, `/repos/${repository}/git/ref/heads/${encodeURIComponent(base)}`);
@@ -64,7 +95,8 @@ export async function POST(request: NextRequest) {
       const branch = typeof body?.branch === "string" ? body.branch.trim() : "";
       const path = typeof body?.path === "string" ? body.path.trim() : "";
       const content = typeof body?.content === "string" ? body.content : "";
-      if (!validBranch(branch) || blockedPath(path) || content.length < 1 || Buffer.byteLength(content, "utf8") > 120000) {
+      const approvedFile = approval.files.find(file => file.path === path);
+      if (!validBranch(branch) || approval.branch !== branch || !approvedFile || approvedFile.sha256 !== hashApprovedContent(content) || blockedPath(path) || content.length < 1 || Buffer.byteLength(content, "utf8") > 120000) {
         return NextResponse.json({ error: "الفرع أو المسار محظور أو أن محتوى الملف يتجاوز الحد المسموح." }, { status: 400 });
       }
       let sha: string | undefined;
@@ -84,7 +116,7 @@ export async function POST(request: NextRequest) {
       const base = typeof body?.base === "string" ? body.base.trim() : "";
       const title = typeof body?.title === "string" ? body.title.trim().slice(0, 200) : "";
       const description = typeof body?.description === "string" ? body.description.slice(0, 5000) : "";
-      if (!validBranch(head) || !base || base.length > 120 || !/^[A-Za-z0-9._/-]+$/.test(base) || base.includes("..") || !title) {
+      if (!validBranch(head) || !base || base.length > 120 || !/^[A-Za-z0-9._/-]+$/.test(base) || base.includes("..") || !title || approval.branch !== head || approval.base !== base) {
         return NextResponse.json({ error: "بيانات Pull Request غير صالحة." }, { status: 400 });
       }
       const result = await github(token, `/repos/${repository}/pulls`, { method: "POST", body: JSON.stringify({ head, base, title, body: description }) });

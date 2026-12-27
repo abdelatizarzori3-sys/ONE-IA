@@ -1,6 +1,6 @@
 "use client";
 
-import { CSSProperties, Dispatch, FormEvent, SetStateAction, useEffect, useState } from "react";
+import { CSSProperties, Dispatch, SetStateAction, useEffect, useState } from "react";
 
 type Repository = { id: number; fullName: string; private: boolean; url: string; defaultBranch: string };
 type Message = { role: "user" | "assistant"; content: string };
@@ -8,8 +8,8 @@ type ProposedFile = { path: string; content: string; summary?: string };
 type Proposal = { repository: string; base: string; task: string; summary: string; files: ProposedFile[]; tests: string[]; risks: string[] };
 
 const panel: CSSProperties = { border: "1px solid rgba(112,220,232,.25)", borderRadius: 16, background: "rgba(8,16,28,.98)", padding: 16, marginBottom: 12, color: "#f4f7fb" };
-const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug)\b|أصلح|اصلح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|برمج|طوّر|طور|أنشئ|انشئ/i.test(value);
-const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود/i.test(value);
+const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug|publish|push|commit|deploy|write|generate|test|run)\b|أصلح|اصلح|تصحيح|صحح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|انشر|النشر|نشر|ارفع|رفع|احفظ|حفظ|برمج|طوّر|طور|أنشئ|انشئ|ابن|بناء|اكتب|اختبر|شغّل|شغل/i.test(value);
+const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code|status|list|show)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود|تحقق|اعرض|أظهر|اظهر|حالة|استعرض/i.test(value);
 
 function parseProposal(value: string): { summary: string; files: ProposedFile[]; tests: string[]; risks: string[] } {
   const cleaned = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
@@ -25,29 +25,34 @@ function parseProposal(value: string): { summary: string; files: ProposedFile[];
   return { summary: String(parsed.summary || "اقتراح تغييرات"), files, tests: Array.isArray(parsed.tests) ? parsed.tests.map(String) : [], risks: Array.isArray(parsed.risks) ? parsed.risks.map(String) : [] };
 }
 
-export default function GitHubAssistant({ ar, onClose, messages, setMessages, conversationId, setConversationId }: { ar: boolean; onClose: () => void; messages: Message[]; setMessages: Dispatch<SetStateAction<Message[]>>; conversationId: string | null; setConversationId: Dispatch<SetStateAction<string | null>> }) {
+export default function GitHubAssistant({ ar, onClose, messages, setMessages, conversationId, setConversationId, pendingRequest, onRequestHandled, onBusyChange }: { ar: boolean; onClose: () => void; messages: Message[]; setMessages: Dispatch<SetStateAction<Message[]>>; conversationId: string | null; setConversationId: Dispatch<SetStateAction<string | null>>; pendingRequest: string; onRequestHandled: () => void; onBusyChange: (busy: boolean) => void }) {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [selectedRepo, setSelectedRepo] = useState<Repository | null>(null);
   const [authorizationUrl, setAuthorizationUrl] = useState("");
   const [connectionMessage, setConnectionMessage] = useState("");
   const [loadingRepos, setLoadingRepos] = useState(true);
-  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
 
   useEffect(() => { void loadRepositories(); }, []);
+  useEffect(() => {
+    if (!pendingRequest.trim()) return;
+    onBusyChange(true);
+    if (loadingRepos) return;
+    void send(pendingRequest).finally(onRequestHandled);
+  }, [pendingRequest, loadingRepos, onBusyChange, onRequestHandled]);
 
-  async function loadRepositories() {
+  async function loadRepositories(): Promise<{ repositories: Repository[]; authorizationUrl: string }> {
     setLoadingRepos(true); setConnectionMessage(""); setError("");
     try {
       const response = await fetch("/api/integrations/github/repositories", { credentials: "same-origin", cache: "no-store" });
       const data = await response.json();
       if (response.status === 409 && data.authorizationRequired && typeof data.authorizationUrl === "string") {
         setRepositories([]); setSelectedRepo(null); setAuthorizationUrl(data.authorizationUrl);
-        setConnectionMessage(ar ? "اربط حساب GitHub عندما تحتاج إلى فحص مستودع أو تعديل ملف. يمكنك مواصلة النقاش هنا دون ربط." : "Connect GitHub when you need repository inspection or file changes. You can keep chatting here without connecting.");
-        return;
+        setConnectionMessage(ar ? "اربط حساب GitHub عندما تحتاج إلى فحص مستودع أو تعديل ملف. يمكنك مواصلة النقاش هنا دون ربط." : "Connect GitHub when you need repository inspection or file changes. You can keep chatting here meanwhile.");
+        return { repositories: [], authorizationUrl: data.authorizationUrl };
       }
       if (!response.ok) throw new Error(data.error || "تعذر تحميل مستودعات GitHub.");
       setAuthorizationUrl("");
@@ -55,8 +60,11 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       setRepositories(list);
       setSelectedRepo(current => current && list.some(item => item.id === current.id) ? list.find(item => item.id === current.id)! : list.length === 1 ? list[0] : null);
       if (!list.length) setConnectionMessage(ar ? "لا توجد مستودعات متاحة لهذا التفويض بعد. يمكنك متابعة النقاش أو منح التطبيق وصولاً إلى مستودع من GitHub." : "No repositories are available to this authorization yet. You can keep chatting or grant the GitHub app access to a repository.");
+      return { repositories: list, authorizationUrl: "" };
     } catch (cause) {
-      setConnectionMessage(cause instanceof Error ? cause.message : "تعذر تحميل مستودعات GitHub.");
+      const message = cause instanceof Error ? cause.message : "تعذر تحميل مستودعات GitHub.";
+      setConnectionMessage(message);
+      return { repositories: [], authorizationUrl: "" };
     } finally { setLoadingRepos(false); }
   }
 
@@ -78,23 +86,29 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
 
   async function applyProposal(current: Proposal) {
     const branch = "one-ai/delegated-" + new Date().toISOString().slice(0, 10) + "-" + Math.random().toString(36).slice(2, 7);
+    setStatus(ar ? "تثبيت موافقتك على الملفات المحددة…" : "Securing your approval for the exact proposed files…");
+    const approval = await githubAction("approve_proposal", current.repository, {
+      branch, base: current.base,
+      files: JSON.stringify(current.files.map(file => ({ path: file.path, content: file.content }))),
+    });
+    if (typeof approval.approvalToken !== "string" || !approval.approvalToken) throw new Error(ar ? "تعذر تثبيت الموافقة الآمنة. لم يتم تعديل GitHub." : "Could not secure the approval token. GitHub was not changed.");
+    const approvalToken = approval.approvalToken as string;
     setStatus(ar ? "إنشاء فرع عمل مستقل…" : "Creating an isolated work branch…");
-    await githubAction("create_branch", current.repository, { branch, base: current.base });
+    await githubAction("create_branch", current.repository, { branch, base: current.base, approvalToken });
     for (let i = 0; i < current.files.length; i++) {
       setStatus((ar ? "حفظ الملف " : "Saving file ") + (i + 1) + "/" + current.files.length + ": " + current.files[i].path);
-      await githubAction("commit_file", current.repository, { branch, path: current.files[i].path, content: current.files[i].content });
+      await githubAction("commit_file", current.repository, { branch, path: current.files[i].path, content: current.files[i].content, approvalToken });
     }
     setStatus(ar ? "فتح طلب مراجعة…" : "Opening a pull request…");
-    const pr = await githubAction("create_pull_request", current.repository, { head: branch, base: current.base, title: "ONE AI: " + current.task.slice(0, 150), description: "## Summary\n" + current.summary + "\n\n## Files\n" + current.files.map(file => "- " + file.path + (file.summary ? ": " + file.summary : "")).join("\n") + "\n\n## Suggested tests\n" + current.tests.map(item => "- " + item).join("\n") + "\n\n## Risks\n" + current.risks.map(item => "- " + item).join("\n") + "\n\nNot merged automatically." });
+    const pr = await githubAction("create_pull_request", current.repository, { head: branch, base: current.base, approvalToken, title: "ONE AI: " + current.task.slice(0, 150), description: "## Summary\n" + current.summary + "\n\n## Files\n" + current.files.map(file => "- " + file.path + (file.summary ? ": " + file.summary : "")).join("\n") + "\n\n## Suggested tests\n" + current.tests.map(item => "- " + item).join("\n") + "\n\n## Risks\n" + current.risks.map(item => "- " + item).join("\n") + "\n\nNot merged automatically." });
     setProposal(null);
     setMessages(currentMessages => [...currentMessages, { role: "assistant", content: (ar ? "تم إنشاء فرع مستقل وفتح Pull Request للمراجعة. لم يتم الدمج.\n" : "Created an isolated branch and opened a pull request for review. It was not merged.\n") + (pr.url || "") }]);
   }
 
-  async function send(event?: FormEvent) {
-    event?.preventDefault();
-    const value = draft.trim();
+  async function send(request: string) {
+    const value = request.trim();
     if (!value || busy) return;
-    setDraft(""); setError(""); setBusy(true);
+    setError(""); setBusy(true); onBusyChange(true);
     const next = [...messages, { role: "user" as const, content: value }];
     setMessages(next);
     try {
@@ -108,7 +122,26 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
 
       const wantsChange = isChangeRequest(value);
       const wantsInspect = isInspectionRequest(value);
-      const chosen = selectedRepo || (repositories.length === 1 ? repositories[0] : null);
+      let availableRepositories = repositories;
+      let currentAuthorizationUrl = authorizationUrl;
+      if (!availableRepositories.length && !currentAuthorizationUrl) {
+        const refreshed = await loadRepositories();
+        availableRepositories = refreshed.repositories;
+        currentAuthorizationUrl = refreshed.authorizationUrl;
+      }
+      const namedRepository = availableRepositories.find(repo =>
+        value.toLowerCase().includes(repo.fullName.toLowerCase()) ||
+        value.toLowerCase().includes((repo.fullName.split("/").pop() || "").toLowerCase())
+      );
+      const chosen = selectedRepo && availableRepositories.some(repo => repo.id === selectedRepo.id)
+        ? selectedRepo
+        : namedRepository || (availableRepositories.length === 1 ? availableRepositories[0] : null);
+      if (!wantsChange && !wantsInspect && namedRepository) {
+        setSelectedRepo(namedRepository);
+        setMessages(current => [...current, { role: "assistant", content: (ar ? "تم اختيار المستودع " : "Selected repository: ") + namedRepository.fullName + (ar ? ". أخبرني الآن بما تريد فحصه أو تنفيذه." : ". Tell me what you want me to inspect or change.") }]);
+        return;
+      }
+      if (namedRepository && namedRepository.id !== selectedRepo?.id) setSelectedRepo(namedRepository);
 
       if (!wantsChange && !wantsInspect) {
         const answer = await askModel(next.slice(0, -1), (ar ? "أجب كمساعد GitHub وبرمجة خبير، بمحادثة طبيعية مباشرة. لا تطلب اختيار مستودع ما لم تتطلبه المهمة. لا تدّع تنفيذ أي إجراء.\n\nسؤال المستخدم: " : "Answer as a helpful GitHub and software engineering specialist in natural natural language. Do not require a repository unless the task needs one. Do not claim any action was performed.\n\nUser: ") + value);
@@ -116,12 +149,14 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       }
 
       if (!chosen) {
-        if (!repositories.length && !authorizationUrl) await loadRepositories();
-        const reply = authorizationUrl
-          ? (ar ? "لأفحص المستودع أو أغيّر ملفاً، اربط حساب GitHub من زر التفويض ثم اختر المستودع. يمكننا متابعة النقاش هنا الآن." : "To inspect a repository or change a file, connect GitHub using the authorization link, then choose a repository. We can keep discussing the task here meanwhile.")
-          : repositories.length
-            ? (ar ? "اختر المستودع من القائمة أعلاه لأفحصه. يمكننا مواصلة النقاش دون اختيار مستودع." : "Choose a repository from the list above so I can inspect it. We can continue discussing without selecting one.")
-            : (ar ? "لم يظهر مستودع مفوّض بعد. استخدم رابط ربط GitHub أعلى هذه النافذة، ثم أعد تحميل المستودعات." : "No authorized repository is available yet. Use the GitHub authorization link above, then refresh repositories.");
+        if (currentAuthorizationUrl) {
+          try { window.sessionStorage.setItem("one-ai:github-pending", JSON.stringify({ text: value, at: Date.now() })); } catch { /* Authorization still works; the user can resend the request if storage is unavailable. */ }
+        }
+        const reply = currentAuthorizationUrl
+          ? (ar ? "أحتاج إلى تفويض حساب GitHub الخاص بك قبل الوصول إلى المستودعات. افتح رابط التفويض أعلاه، ثم أرسل طلبك مرة أخرى." : "I need your GitHub authorization before accessing repositories. Open the authorization link above, then send your request again.")
+          : availableRepositories.length > 1
+            ? (ar ? "وجدت عدة مستودعات في حسابك. اكتب اسم المستودع المطلوب هنا في المحادثة، وسأتابع الفحص أو التعديل عليه." : "I found multiple repositories in your account. Type the repository name here in the main chat and I’ll continue.")
+            : (ar ? "لم أجد مستودعاً متاحاً لهذا الحساب. تحقق من صلاحيات GitHub ثم أعد المحاولة." : "I couldn't find an available repository for this account. Check GitHub app access and try again.");
         setMessages(current => [...current, { role: "assistant", content: reply }]); return;
       }
 
@@ -158,13 +193,13 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إكمال الطلب.");
-    } finally { setBusy(false); setStatus(""); }
+    } finally { setBusy(false); setStatus(""); onBusyChange(false); }
   }
 
   return <section style={panel} dir={ar ? "rtl" : "ltr"}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
       <div><b style={{ color: "#70dce8" }}>✳ ONE AI · GitHub</b><div style={{ fontSize: 11, color: "#9aabc0", marginTop: 4 }}>{ar ? "محادثة طبيعية وأدوات GitHub داخل المحادثة الرئيسية" : "Natural chat and GitHub tools inside the main chat"}</div></div>
-      <button type="button" onClick={onClose} aria-label={ar ? "إغلاق" : "Close"} style={{ border: 0, background: "transparent", color: "#9aabc0", fontSize: 22, cursor: "pointer" }}>×</button>
+      <button type="button" onClick={onClose} disabled={loadingRepos || busy || !!pendingRequest.trim()} aria-label={ar ? "إغلاق" : "Close"} style={{ border: 0, background: "transparent", color: "#9aabc0", fontSize: 22, cursor: "pointer" }}>×</button>
     </div>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
       <span style={{ color: "#9aabc0", fontSize: 12 }}>{loadingRepos ? (ar ? "جارٍ فحص اتصال GitHub…" : "Checking GitHub connection…") : repositories.length ? (ar ? repositories.length + " مستودع متاح" : repositories.length + " repositories available") : (ar ? "يمكنك الدردشة دون ربط GitHub" : "Chat without connecting GitHub")}</span>
@@ -172,16 +207,10 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       <button type="button" onClick={() => void loadRepositories()} disabled={loadingRepos} style={{ border: "1px solid rgba(160,190,230,.22)", background: "#101b2b", color: "#d8e5f4", borderRadius: 8, padding: "7px 10px", fontSize: 11 }}>{ar ? "تحديث المستودعات" : "Refresh repositories"}</button>
     </div>
     {connectionMessage && <p role="status" style={{ color: "#e7c47a", fontSize: 12, lineHeight: 1.7, margin: "0 0 10px" }}>{connectionMessage}</p>}
-    {repositories.length > 0 && <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 12 }}>
-      <button type="button" onClick={() => setSelectedRepo(null)} aria-pressed={!selectedRepo} style={{ border: "1px solid rgba(160,190,230,.22)", background: !selectedRepo ? "rgba(112,220,232,.16)" : "#0b1421", color: "#d8e5f4", borderRadius: 8, padding: "7px 10px", fontSize: 11 }}>{ar ? "دردشة عامة" : "General chat"}</button>
-      {repositories.map(repo => <button type="button" key={repo.id} onClick={() => setSelectedRepo(repo)} aria-pressed={selectedRepo?.id === repo.id} style={{ border: selectedRepo?.id === repo.id ? "1px solid #70dce8" : "1px solid rgba(160,190,230,.22)", background: selectedRepo?.id === repo.id ? "rgba(112,220,232,.16)" : "#0b1421", color: "#d8e5f4", borderRadius: 8, padding: "7px 10px", fontSize: 11 }}>{repo.fullName}{repo.private ? " · private" : ""}</button>)}
-    </div>}
+    {repositories.length > 0 && <p style={{ color: "#9aabc0", fontSize: 11, lineHeight: 1.6, margin: "0 0 12px" }}>{ar ? "المستودعات المتاحة: " : "Available repositories: "}{repositories.map(repo => repo.fullName).join(" · ")}{repositories.length > 1 ? (ar ? " — اكتب اسم المستودع في المحادثة لاختياره." : " — name one in the main chat to select it.") : ""}</p>}
     {status && <p role="status" style={{ color: "#9de8c5", fontSize: 11 }}>{status}</p>}
     {error && <p role="alert" style={{ color: "#ffaaaa", fontSize: 12 }}>{error}</p>}
-    <form onSubmit={send} style={{ display: "flex", gap: 8, alignItems: "end", borderTop: "1px solid rgba(160,190,230,.13)", paddingTop: 12 }}>
-      <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={3000} placeholder={ar ? "ناقش أو اطلب فحصاً أو تعديلاً برمجياً…" : "Discuss, inspect, or request a code change…"} disabled={busy} style={{ flex: 1, minWidth: 0, resize: "vertical", minHeight: 48, maxHeight: 110, padding: 11, borderRadius: 10, border: "1px solid rgba(160,190,230,.22)", background: "#080f1b", color: "#f4f7fb", font: "inherit", boxSizing: "border-box" }}/>
-      <button type="submit" disabled={busy || !draft.trim()} style={{ padding: "12px 15px", border: 0, borderRadius: 10, background: "linear-gradient(120deg,#70dce8,#8aa5ff)", color: "#07121d", fontWeight: 800 }}>{busy ? "…" : (ar ? "إرسال" : "Send")}</button>
-    </form>
+    {busy && <p role="status" style={{ color: "#9de8c5", fontSize: 12 }}>{ar ? "يجري تنفيذ طلبك من المحادثة الرئيسية…" : "Processing your request from the main chat…"}</p>}
     <p style={{ color: "#8093aa", fontSize: 10, lineHeight: 1.6, margin: "10px 0 0" }}>{ar ? "القراءة محدودة بعينة ملفات. كل كتابة تتطلب موافقتك، وتتم في فرع مستقل مع Pull Request؛ لا دمج تلقائي." : "Inspection reads a limited file sample. Every write requires your approval and goes to an isolated branch and pull request; no automatic merge."}</p>
   </section>;
 }
