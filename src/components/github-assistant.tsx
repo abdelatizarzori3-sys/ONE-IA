@@ -1,6 +1,6 @@
 "use client";
 
-import { CSSProperties, FormEvent, useEffect, useRef, useState } from "react";
+import { CSSProperties, Dispatch, FormEvent, SetStateAction, useEffect, useState } from "react";
 
 type Repository = { id: number; fullName: string; private: boolean; url: string; defaultBranch: string };
 type Message = { role: "user" | "assistant"; content: string };
@@ -8,16 +8,16 @@ type ProposedFile = { path: string; content: string; summary?: string };
 type Proposal = { repository: string; base: string; task: string; summary: string; files: ProposedFile[]; tests: string[]; risks: string[] };
 
 const panel: CSSProperties = { border: "1px solid rgba(112,220,232,.25)", borderRadius: 16, background: "rgba(8,16,28,.98)", padding: 16, marginBottom: 12, color: "#f4f7fb" };
-const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug)\b|أصلح|اصلح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|برمج|طوّر|طور|أنشئ|انشئ/i.test(value);
-const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود/i.test(value);
+const isChangeRequest = (value: string) => /\\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug)\\b|أصلح|اصلح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|برمج|طوّر|طور|أنشئ|انشئ/i.test(value);
+const isInspectionRequest = (value: string) => /\\b(inspect|review|audit|analy[sz]e|scan|check|explain this code)\\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود/i.test(value);
 
 function parseProposal(value: string): { summary: string; files: ProposedFile[]; tests: string[]; risks: string[] } {
-  const cleaned = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
+  const cleaned = value.trim().replace(/^\\x60\\x60\\x60(?:json)?\\s*/i, "").replace(/\\s*\\x60\\x60\\x60$/, "");
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("لم أستطع إعداد اقتراح تغييرات صالح. لم يتم تعديل GitHub.");
   const parsed = JSON.parse(cleaned.slice(start, end + 1));
-  if (!Array.isArray(parsed.files) || parsed.files.length > 5) throw new Error("يجب أن يحتوي الاقتراح على ملف واحد إلى خمسة ملفات. لم يتم تعديل GitHub.");
+  if (!Array.isArray(parsed.files) || parsed.files.length > 5) throw new Error("يجب ألا يتجاوز الاقتراح خمسة ملفات. لم يتم تعديل GitHub.");
   const files = parsed.files.map((file: any) => {
     if (typeof file.path !== "string" || typeof file.content !== "string" || !file.path || file.path.startsWith("/") || file.path.split("/").some((part: string) => !part || part === "." || part === "..") || file.content.length > 120000) throw new Error("اقتراح الملف غير صالح. لم يتم تعديل GitHub.");
     return { path: file.path, content: file.content, summary: typeof file.summary === "string" ? file.summary : "" };
@@ -25,23 +25,19 @@ function parseProposal(value: string): { summary: string; files: ProposedFile[];
   return { summary: String(parsed.summary || "اقتراح تغييرات"), files, tests: Array.isArray(parsed.tests) ? parsed.tests.map(String) : [], risks: Array.isArray(parsed.risks) ? parsed.risks.map(String) : [] };
 }
 
-export default function GitHubAssistant({ ar, onClose }: { ar: boolean; onClose: () => void }) {
+export default function GitHubAssistant({ ar, onClose, messages, setMessages, conversationId, setConversationId }: { ar: boolean; onClose: () => void; messages: Message[]; setMessages: Dispatch<SetStateAction<Message[]>>; conversationId: string | null; setConversationId: Dispatch<SetStateAction<string | null>> }) {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [selectedRepo, setSelectedRepo] = useState<Repository | null>(null);
   const [authorizationUrl, setAuthorizationUrl] = useState("");
   const [connectionMessage, setConnectionMessage] = useState("");
   const [loadingRepos, setLoadingRepos] = useState(true);
-  const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: ar ? "أنا مساعد ONE AI داخل محادثتك. يمكننا مناقشة البرمجة وGitHub بشكل طبيعي دون اختيار مستودع. إذا طلبت فحص مشروع أو تعديل ملف، سأطلب ربط GitHub واختيار المستودع عند الحاجة، ثم أعرض التغييرات قبل تنفيذها." : "I'm ONE AI's GitHub specialist inside your chat. We can discuss code and GitHub naturally without selecting a repository. If you ask me to inspect a project or change files, I'll request GitHub authorization and a repository only when needed, then show proposed changes before writing." }]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => { void loadRepositories(); }, []);
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy, status]);
 
   async function loadRepositories() {
     setLoadingRepos(true); setConnectionMessage(""); setError("");
@@ -180,10 +176,6 @@ export default function GitHubAssistant({ ar, onClose }: { ar: boolean; onClose:
       <button type="button" onClick={() => setSelectedRepo(null)} aria-pressed={!selectedRepo} style={{ border: "1px solid rgba(160,190,230,.22)", background: !selectedRepo ? "rgba(112,220,232,.16)" : "#0b1421", color: "#d8e5f4", borderRadius: 8, padding: "7px 10px", fontSize: 11 }}>{ar ? "دردشة عامة" : "General chat"}</button>
       {repositories.map(repo => <button type="button" key={repo.id} onClick={() => setSelectedRepo(repo)} aria-pressed={selectedRepo?.id === repo.id} style={{ border: selectedRepo?.id === repo.id ? "1px solid #70dce8" : "1px solid rgba(160,190,230,.22)", background: selectedRepo?.id === repo.id ? "rgba(112,220,232,.16)" : "#0b1421", color: "#d8e5f4", borderRadius: 8, padding: "7px 10px", fontSize: 11 }}>{repo.fullName}{repo.private ? " · private" : ""}</button>)}
     </div>}
-    <div style={{ display: "grid", gap: 10, maxHeight: 280, overflowY: "auto", padding: "4px 0 10px" }}>
-      {messages.map((message, index) => <div key={index} style={{ justifySelf: message.role === "user" ? "start" : "end", maxWidth: "92%", padding: "10px 12px", borderRadius: 12, background: message.role === "user" ? "rgba(65,112,160,.22)" : "rgba(112,220,232,.08)", border: "1px solid rgba(160,190,230,.13)", whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 13, lineHeight: 1.75 }}><b style={{ display: "block", color: message.role === "user" ? "#9bb9da" : "#70dce8", fontSize: 10, marginBottom: 4 }}>{message.role === "user" ? (ar ? "أنت" : "You") : "ONE AI"}</b>{message.content}</div>)}
-      <div ref={bottom}/>
-    </div>
     {status && <p role="status" style={{ color: "#9de8c5", fontSize: 11 }}>{status}</p>}
     {error && <p role="alert" style={{ color: "#ffaaaa", fontSize: 12 }}>{error}</p>}
     <form onSubmit={send} style={{ display: "flex", gap: 8, alignItems: "end", borderTop: "1px solid rgba(160,190,230,.13)", paddingTop: 12 }}>
