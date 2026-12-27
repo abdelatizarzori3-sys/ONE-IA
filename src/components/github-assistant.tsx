@@ -1,6 +1,6 @@
 "use client";
 
-import { CSSProperties, Dispatch, FormEvent, SetStateAction, useEffect, useState } from "react";
+import { CSSProperties, Dispatch, SetStateAction, useEffect, useState } from "react";
 
 type Repository = { id: number; fullName: string; private: boolean; url: string; defaultBranch: string };
 type Message = { role: "user" | "assistant"; content: string };
@@ -25,19 +25,22 @@ function parseProposal(value: string): { summary: string; files: ProposedFile[];
   return { summary: String(parsed.summary || "اقتراح تغييرات"), files, tests: Array.isArray(parsed.tests) ? parsed.tests.map(String) : [], risks: Array.isArray(parsed.risks) ? parsed.risks.map(String) : [] };
 }
 
-export default function GitHubAssistant({ ar, onClose, messages, setMessages, conversationId, setConversationId }: { ar: boolean; onClose: () => void; messages: Message[]; setMessages: Dispatch<SetStateAction<Message[]>>; conversationId: string | null; setConversationId: Dispatch<SetStateAction<string | null>> }) {
+export default function GitHubAssistant({ ar, onClose, messages, setMessages, conversationId, setConversationId, pendingRequest, onRequestHandled }: { ar: boolean; onClose: () => void; messages: Message[]; setMessages: Dispatch<SetStateAction<Message[]>>; conversationId: string | null; setConversationId: Dispatch<SetStateAction<string | null>>; pendingRequest: string; onRequestHandled: () => void }) {
   const [repositories, setRepositories] = useState<Repository[]>([]);
   const [selectedRepo, setSelectedRepo] = useState<Repository | null>(null);
   const [authorizationUrl, setAuthorizationUrl] = useState("");
   const [connectionMessage, setConnectionMessage] = useState("");
   const [loadingRepos, setLoadingRepos] = useState(true);
-  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [proposal, setProposal] = useState<Proposal | null>(null);
 
   useEffect(() => { void loadRepositories(); }, []);
+  useEffect(() => {
+    if (!pendingRequest.trim()) return;
+    void send(pendingRequest).finally(onRequestHandled);
+  }, [pendingRequest]);
 
   async function loadRepositories() {
     setLoadingRepos(true); setConnectionMessage(""); setError("");
@@ -90,11 +93,10 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
     setMessages(currentMessages => [...currentMessages, { role: "assistant", content: (ar ? "تم إنشاء فرع مستقل وفتح Pull Request للمراجعة. لم يتم الدمج.\n" : "Created an isolated branch and opened a pull request for review. It was not merged.\n") + (pr.url || "") }]);
   }
 
-  async function send(event?: FormEvent) {
-    event?.preventDefault();
-    const value = draft.trim();
+  async function send(request: string) {
+    const value = request.trim();
     if (!value || busy) return;
-    setDraft(""); setError(""); setBusy(true);
+    setError(""); setBusy(true);
     const next = [...messages, { role: "user" as const, content: value }];
     setMessages(next);
     try {
@@ -178,10 +180,7 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
     </div>}
     {status && <p role="status" style={{ color: "#9de8c5", fontSize: 11 }}>{status}</p>}
     {error && <p role="alert" style={{ color: "#ffaaaa", fontSize: 12 }}>{error}</p>}
-    <form onSubmit={send} style={{ display: "flex", gap: 8, alignItems: "end", borderTop: "1px solid rgba(160,190,230,.13)", paddingTop: 12 }}>
-      <textarea value={draft} onChange={event => setDraft(event.target.value)} rows={2} maxLength={3000} placeholder={ar ? "ناقش أو اطلب فحصاً أو تعديلاً برمجياً…" : "Discuss, inspect, or request a code change…"} disabled={busy} style={{ flex: 1, minWidth: 0, resize: "vertical", minHeight: 48, maxHeight: 110, padding: 11, borderRadius: 10, border: "1px solid rgba(160,190,230,.22)", background: "#080f1b", color: "#f4f7fb", font: "inherit", boxSizing: "border-box" }}/>
-      <button type="submit" disabled={busy || !draft.trim()} style={{ padding: "12px 15px", border: 0, borderRadius: 10, background: "linear-gradient(120deg,#70dce8,#8aa5ff)", color: "#07121d", fontWeight: 800 }}>{busy ? "…" : (ar ? "إرسال" : "Send")}</button>
-    </form>
+    {busy && <p role="status" style={{ color: "#9de8c5", fontSize: 12 }}>{ar ? "يجري تنفيذ طلبك من المحادثة الرئيسية…" : "Processing your request from the main chat…"}</p>}
     <p style={{ color: "#8093aa", fontSize: 10, lineHeight: 1.6, margin: "10px 0 0" }}>{ar ? "القراءة محدودة بعينة ملفات. كل كتابة تتطلب موافقتك، وتتم في فرع مستقل مع Pull Request؛ لا دمج تلقائي." : "Inspection reads a limited file sample. Every write requires your approval and goes to an isolated branch and pull request; no automatic merge."}</p>
   </section>;
 }
