@@ -37,11 +37,12 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
   const [proposal, setProposal] = useState<Proposal | null>(null);
 
   useEffect(() => { void loadRepositories(); }, []);
-  useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
   useEffect(() => {
-    if (!pendingRequest.trim() || loadingRepos) return;
+    if (!pendingRequest.trim()) return;
+    onBusyChange(true);
+    if (loadingRepos) return;
     void send(pendingRequest).finally(onRequestHandled);
-  }, [pendingRequest, loadingRepos]);
+  }, [pendingRequest, loadingRepos, onBusyChange, onRequestHandled]);
 
   async function loadRepositories(): Promise<{ repositories: Repository[]; authorizationUrl: string }> {
     setLoadingRepos(true); setConnectionMessage(""); setError("");
@@ -107,7 +108,7 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
   async function send(request: string) {
     const value = request.trim();
     if (!value || busy) return;
-    setError(""); setBusy(true);
+    setError(""); setBusy(true); onBusyChange(true);
     const next = [...messages, { role: "user" as const, content: value }];
     setMessages(next);
     try {
@@ -184,13 +185,13 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إكمال الطلب.");
-    } finally { setBusy(false); setStatus(""); }
+    } finally { setBusy(false); setStatus(""); onBusyChange(false); }
   }
 
   return <section style={panel} dir={ar ? "rtl" : "ltr"}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
       <div><b style={{ color: "#70dce8" }}>✳ ONE AI · GitHub</b><div style={{ fontSize: 11, color: "#9aabc0", marginTop: 4 }}>{ar ? "محادثة طبيعية وأدوات GitHub داخل المحادثة الرئيسية" : "Natural chat and GitHub tools inside the main chat"}</div></div>
-      <button type="button" onClick={onClose} aria-label={ar ? "إغلاق" : "Close"} style={{ border: 0, background: "transparent", color: "#9aabc0", fontSize: 22, cursor: "pointer" }}>×</button>
+      <button type="button" onClick={onClose} disabled={loadingRepos || busy || !!pendingRequest.trim()} aria-label={ar ? "إغلاق" : "Close"} style={{ border: 0, background: "transparent", color: "#9aabc0", fontSize: 22, cursor: "pointer" }}>×</button>
     </div>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
       <span style={{ color: "#9aabc0", fontSize: 12 }}>{loadingRepos ? (ar ? "جارٍ فحص اتصال GitHub…" : "Checking GitHub connection…") : repositories.length ? (ar ? repositories.length + " مستودع متاح" : repositories.length + " repositories available") : (ar ? "يمكنك الدردشة دون ربط GitHub" : "Chat without connecting GitHub")}</span>
