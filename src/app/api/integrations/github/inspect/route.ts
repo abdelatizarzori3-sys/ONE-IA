@@ -38,7 +38,10 @@ export async function POST(request: NextRequest) {
     const ref = body?.ref;
     if (!validRepo(repository) || !validRef(ref)) return NextResponse.json({ error: "المستودع أو الفرع غير صالح." }, { status: 400 });
 
-    const token = await getToken("github/one-ai-github", { subject: { type: "user", id: String(session.user.id) } });
+    const token = await getToken("github/one-ai-github", {
+      subject: { type: "user", id: String(session.user.id) },
+      installationId: "*",
+    });
     await github(token, "/repos/" + repository);
     const tree = await github(token, `/repos/${repository}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
     const entries = Array.isArray(tree.tree) ? tree.tree : [];
