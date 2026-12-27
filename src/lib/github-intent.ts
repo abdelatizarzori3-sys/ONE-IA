@@ -9,7 +9,10 @@ const CREATIVE_ONLY = /logo|image|poster|thumbnail|video|design|شعار|صور�
 
 export function shouldRouteToGitHubIntent(value: string, recentMessages: RecentMessage[] = []) {
   const request = value.trim();
-  if (!request || !ACTION.test(request)) return false;
+  if (!request) return false;
+  const awaitingRepository = recentMessages.slice(-3).some(message => typeof message.content === "string" && /اكتب اسم المستودع|type the repository name/i.test(message.content));
+  if (awaitingRepository && /^[A-Za-z0-9_.-]+(?:\\/[A-Za-z0-9_.-]+)?$/.test(request)) return true;
+  if (!ACTION.test(request)) return false;
   const recentContext = recentMessages.slice(-6).some(message => typeof message.content === "string" && GITHUB_CONTEXT.test(message.content));
   const githubContext = GITHUB_CONTEXT.test(request) || recentContext;
   const hasCodeSignal = CODE_SIGNAL.test(request);
