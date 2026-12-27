@@ -8,7 +8,7 @@ type ProposedFile = { path: string; content: string; summary?: string };
 type Proposal = { repository: string; base: string; task: string; summary: string; files: ProposedFile[]; tests: string[]; risks: string[] };
 
 const panel: CSSProperties = { border: "1px solid rgba(112,220,232,.25)", borderRadius: 16, background: "rgba(8,16,28,.98)", padding: 16, marginBottom: 12, color: "#f4f7fb" };
-const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug|publish|push|commit|deploy|write|generate|test|run)\b|أصلح|اصلح|تصحيح|صحح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|انشر|النشر|نشر|ارفع|رفع|احفظ|حفظ|برمج|طوّر|طور|أنشئ|انشئ|ابن|بناء|اكتب|اختبر|شغّل|شغل/i.test(value);
+const isAuthorizationRequest = (value: string) => /authorize|authorization|connect.{0,12}github|تفويض|فوّض|فوض|اربط|ربط/i.test(value);\nconst isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug|publish|push|commit|deploy|write|generate|test|run)\b|أصلح|اصلح|تصحيح|صحح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|انشر|النشر|نشر|ارفع|رفع|احفظ|حفظ|برمج|طوّر|طور|أنشئ|انشئ|ابن|بناء|اكتب|اختبر|شغّل|شغل/i.test(value);
 const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code|status|list|show)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود|تحقق|اعرض|أظهر|اظهر|حالة|استعرض/i.test(value);
 
 function parseProposal(value: string): { summary: string; files: ProposedFile[]; tests: string[]; risks: string[] } {
@@ -120,7 +120,7 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
         setMessages(current => [...current, { role: "assistant", content: ar ? "ألغيت الاقتراح. لم أغيّر أي شيء في GitHub." : "Proposal cancelled. Nothing was changed in GitHub." }]); return;
       }
 
-      const wantsChange = isChangeRequest(value);
+      const wantsAuthorization = isAuthorizationRequest(value);\n      const wantsChange = isChangeRequest(value);
       const wantsInspect = isInspectionRequest(value);
       let availableRepositories = repositories;
       let currentAuthorizationUrl = authorizationUrl;
@@ -129,6 +129,28 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
         availableRepositories = refreshed.repositories;
         currentAuthorizationUrl = refreshed.authorizationUrl;
       }
+      if (wantsAuthorization) {
+        if (currentAuthorizationUrl) {
+          setMessages(current => [...current, { role: "assistant", content: ar
+            ? "طلبتَ تفويض GitHub. استخدم رابط «تفويض حساب GitHub» الظاهر أعلى هذه المحادثة، ثم وافق على الصلاحيات في صفحة GitHub الرسمية. سأتابع بعد عودتك إلى ONE AI."
+            : "GitHub authorization is ready. Open the “Authorize GitHub” link above, approve access on GitHub, and return to ONE AI. I’ll continue from here."
+          }]);
+          return;
+        }
+        if (availableRepositories.length) {
+          setMessages(current => [...current, { role: "assistant", content: (ar
+            ? "حساب GitHub مفوّض بالفعل. المستودعات المتاحة لهذا الحساب:\\n"
+            : "GitHub is already authorized. Repositories available to this account:\\n"
+          ) + availableRepositories.map(repo => "• " + repo.fullName).join("\\n") }]);
+          return;
+        }
+        setMessages(current => [...current, { role: "assistant", content: ar
+          ? "تعذر بدء التفويض. تأكد من تسجيل الدخول إلى ONE AI، ثم أعد طلب التفويض. لم يتم إجراء أي تغيير على GitHub."
+          : "I couldn’t start GitHub authorization. Make sure you are signed in to ONE AI, then request authorization again. GitHub was not changed."
+        }]);
+        return;
+      }
+
       const namedRepository = availableRepositories.find(repo =>
         value.toLowerCase().includes(repo.fullName.toLowerCase()) ||
         value.toLowerCase().includes((repo.fullName.split("/").pop() || "").toLowerCase())
