@@ -149,6 +149,9 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       }
 
       if (!chosen) {
+        if (currentAuthorizationUrl) {
+          try { window.sessionStorage.setItem("one-ai:github-pending", JSON.stringify({ text: value, at: Date.now() })); } catch { /* Authorization still works; the user can resend the request if storage is unavailable. */ }
+        }
         const reply = currentAuthorizationUrl
           ? (ar ? "أحتاج إلى تفويض حساب GitHub الخاص بك قبل الوصول إلى المستودعات. افتح رابط التفويض أعلاه، ثم أرسل طلبك مرة أخرى." : "I need your GitHub authorization before accessing repositories. Open the authorization link above, then send your request again.")
           : availableRepositories.length > 1
