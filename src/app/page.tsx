@@ -86,7 +86,10 @@ export default function Home() {
     const githubContext = /github|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع/i.test(value)
       || messages.slice(-6).some(message => /github|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع/i.test(message.content));
     const githubAction = /\b(inspect|review|audit|scan|publish|push|commit|deploy|fix|modify|update|edit|implement|create|build|debug|add|remove|refactor|repair|write|generate|test|run)\b|انشر|النشر|نشر|ارفع|رفع|افحص|فحص|راجع|مراجعة|تدقيق|تحقق|اصلح|أصلح|تصحيح|صحح|عدل|عدّل|تعديل|تعديلات|نفذ|نفّذ|احفظ|حفظ|بناء|ابن|برمج|اكتب|اختبر|شغل|شغّل/i.test(value);
-    const githubArtifact = /code|source|file|files|project|repository|software|application|website|app|bug|error|program|تعديلات|الكود|كود|ملف|ملفات|مشروع|برمجة|تطبيق|موقع|برنامج|خطأ|أخطاء|مشكلة/i.test(value);
+    const hasCodeSignal = /code|source|file|files|software|application|app|bug|error|program|تعديلات|الكود|كود|ملف|ملفات|برمجة|تطبيق|برنامج|خطأ|أخطاء|مشكلة/i.test(value);
+    const projectBuildSignal = /project|website|موقع|مشروع/i.test(value) && /build|create|implement|deploy|fix|modify|update|برمج|بناء|انشئ|أنشئ|نفذ|نفّذ|اصلح|أصلح/i.test(value);
+    const creativeOnly = /logo|image|poster|thumbnail|video|design|شعار|صورة|ملصق|فيديو|تصميم/i.test(value) && !hasCodeSignal;
+    const githubArtifact = hasCodeSignal || (projectBuildSignal && !creativeOnly);
     const githubIntent = (githubContext || githubArtifact) && githubAction;
     if (githubIntent) {
       setDraft(""); setAttachedName(""); setError(""); setActive("Chat");
