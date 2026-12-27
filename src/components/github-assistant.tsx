@@ -37,6 +37,7 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
   const [proposal, setProposal] = useState<Proposal | null>(null);
 
   useEffect(() => { void loadRepositories(); }, []);
+  useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
   useEffect(() => {
     if (!pendingRequest.trim()) return;
     void send(pendingRequest).finally(onRequestHandled);
