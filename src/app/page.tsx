@@ -68,7 +68,11 @@ export default function Home() {
     if (savedLanguage === "AR" || savedLanguage === "EN") setLanguage(savedLanguage);
     if (savedTheme === "light" || savedTheme === "dark") { setTheme(savedTheme); document.documentElement.classList.toggle("light-mode", savedTheme === "light"); }
   }, []);
-  useEffect(() => {\n    const params = new URLSearchParams(window.location.search);\n    if (params.get("github") === "connected") { setGithubOpen(true); window.history.replaceState({}, "", window.location.pathname); }\n  }, []);\n  function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("github") === "connected") { setGithubOpen(true); window.history.replaceState({}, "", window.location.pathname); }
+  }, []);
+  function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
   function toggleTheme() { const next = theme === "dark" ? "light" : "dark"; setTheme(next); document.documentElement.classList.toggle("light-mode", next === "light"); window.localStorage.setItem("one-ai-theme", next); }
 
   async function send(text = draft) {
