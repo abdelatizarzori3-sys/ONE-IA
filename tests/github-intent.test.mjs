@@ -5,6 +5,7 @@ import { shouldRouteToGitHubIntent } from "../src/lib/github-intent.ts";
 test("routes explicit GitHub and repository actions", () => {
   assert.equal(shouldRouteToGitHubIntent("انشر التعديلات على مستودعي"), true);
   assert.equal(shouldRouteToGitHubIntent("inspect this repository"), true);
+  assert.equal(shouldRouteToGitHubIntent("ما حالة مستودعي؟"), true);
 });
 
 test("routes code work from natural Arabic and English requests", () => {
@@ -23,4 +24,5 @@ test("keeps ordinary chat and creative design requests out of GitHub execution",
   assert.equal(shouldRouteToGitHubIntent("اكتب بريداً إلكترونياً احترافياً"), false);
   assert.equal(shouldRouteToGitHubIntent("What can you do?"), false);
   assert.equal(shouldRouteToGitHubIntent("Create a logo for my website"), false);
+  assert.equal(shouldRouteToGitHubIntent("write an email", [{ role: "assistant", content: "GitHub repository connected." }]), false);
 });
