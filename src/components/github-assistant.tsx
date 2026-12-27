@@ -17,7 +17,7 @@ function parseProposal(value: string) {
   const end = cleaned.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("لم أستطع إعداد اقتراح تغييرات صالح. لم يتم تعديل GitHub.");
   const parsed = JSON.parse(cleaned.slice(start, end + 1));
-  if (!Array.isArray(parsed.files) || parsed.files.length < 1 || parsed.files.length > 5) throw new Error("يجب أن يحتوي الاقتراح على ملف واحد إلى خمسة ملفات. لم يتم تعديل GitHub.");
+  if (!Array.isArray(parsed.files) || parsed.files.length > 5) throw new Error("يجب أن يحتوي الاقتراح على ملف واحد إلى خمسة ملفات. لم يتم تعديل GitHub.");
   const files = parsed.files.map((file: any) => {
     if (typeof file.path !== "string" || typeof file.content !== "string" || !file.path || file.path.startsWith("/") || file.path.split("/").some((part: string) => !part || part === "." || part === "..") || file.content.length > 120000) throw new Error("اقتراح الملف غير صالح. لم يتم تعديل GitHub.");
     return { path: file.path, content: file.content, summary: typeof file.summary === "string" ? file.summary : "" };
