@@ -130,7 +130,7 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       }
       const namedRepository = availableRepositories.find(repo =>
         value.toLowerCase().includes(repo.fullName.toLowerCase()) ||
-        value.toLowerCase().includes(repo.name.toLowerCase())
+        value.toLowerCase().includes((repo.fullName.split("/").pop() || "").toLowerCase())
       );
       const chosen = selectedRepo && availableRepositories.some(repo => repo.id === selectedRepo.id)
         ? selectedRepo
