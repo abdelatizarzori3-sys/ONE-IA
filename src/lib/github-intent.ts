@@ -1,6 +1,6 @@
 type RecentMessage = { role?: string; content?: string };
 
-const GITHUB_CONTEXT = /github|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع|حساب github|ربط github|تفويض github/i;
+const GITHUB_CONTEXT = /github|gihub|gihuft|git hub|مستودع|مستودعي|المستودع|repository|repo|pull request|branch|فرع|حساب github|ربط github|تفويض github/i;
 const ACTION = /\b(inspect|review|audit|scan|publish|push|commit|deploy|fix|modify|update|edit|implement|create|build|debug|add|remove|refactor|repair|write|generate|test|run|open|view|browse|status|list|show|check|authorize|authorization|connect|link)\b|انشر|النشر|نشر|ارفع|رفع|افحص|فحص|راجع|مراجعة|تدقيق|تحقق|اعرض|أظهر|اظهر|استعرض|افتح|حالة|اصلح|أصلح|تصحيح|صحح|عدل|عدّل|تعديل|تعديلات|احذف|نفذ|نفّذ|احفظ|حفظ|بناء|ابن|برمج|اكتب|اختبر|شغل|شغّل|تفويض|فوّض|فوض|اربط|ربط/i;
 const CODE_SIGNAL = /code|source|file|files|software|application|app|bug|error|program|documentation|readme|tests?|specs?|تعديلات|الكود|كود|ملف|ملفات|برمجة|تطبيق|برنامج|خطأ|أخطاء|مشكلة|توثيق|اختبارات/i;
 const NON_GITHUB_TASK = /\b(email|letter|recipe|story|poem|translate|translation|summari[sz]e|summary|social post|marketing copy)\b|بريد|رسالة|وصفة|قصة|قصيدة|ترجم|ترجمة|لخص|تلخيص|ملخص/i;
