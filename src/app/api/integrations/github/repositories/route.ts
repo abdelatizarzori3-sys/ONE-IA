@@ -29,14 +29,22 @@ export async function GET() {
       const { url } = await startAuthorization("github/one-ai-github", { subject }, { callbackUrl: "https://one-ai-seven.vercel.app/github-agent?github=connected" });
       return NextResponse.json({ connected: false, authorizationRequired: true, authorizationUrl: url, error: "اربط حساب GitHub الخاص بك للمتابعة." }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
-    const installationPayload = await githubGet(token, "/user/installations?per_page=100") as { installations?: Array<{ id: number }> };
+    const installations: Array<{ id: number }> = [];
+    for (let page = 1; page <= 10; page++) {
+      const payload = await githubGet(token, "/user/installations?per_page=100&page=" + page) as { installations?: Array<{ id: number }> };
+      const batch = payload.installations ?? [];
+      installations.push(...batch);
+      if (batch.length < 100) break;
+    }
     const byId = new Map<number, GitHubRepository>();
-    for (const installation of installationPayload.installations ?? []) {
+    for (const installation of installations) {
+      let installationCount = 0;
       for (let page = 1; page <= 10; page++) {
         const payload = await githubGet(token, "/user/installations/" + installation.id + "/repositories?per_page=100&page=" + page) as { repositories?: GitHubRepository[]; total_count?: number };
         const batch = payload.repositories ?? [];
         for (const repository of batch) byId.set(repository.id, repository);
-        if (batch.length < 100 || byId.size >= (payload.total_count ?? 0)) break;
+        installationCount += batch.length;
+        if (batch.length < 100 || installationCount >= (payload.total_count ?? 0)) break;
       }
     }
     const repositories = [...byId.values()].sort((a,b) => b.updated_at.localeCompare(a.updated_at)).map(repository => ({
