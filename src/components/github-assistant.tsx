@@ -11,7 +11,7 @@ const panel: CSSProperties = { border: "1px solid rgba(112,220,232,.25)", border
 const isChangeRequest = (value: string) => /\b(fix|change|modify|update|edit|implement|add|remove|refactor|repair|build|create|debug)\b|أصلح|اصلح|عدّل|عدل|غيّر|غير|أضف|اضف|احذف|نفّذ|نفذ|برمج|طوّر|طور|أنشئ|انشئ/i.test(value);
 const isInspectionRequest = (value: string) => /\b(inspect|review|audit|analy[sz]e|scan|check|explain this code)\b|افحص|فحص|راجع|مراجعة|حلّل|حلل|دقق|تدقيق|اشرح الكود/i.test(value);
 
-function parseProposal(value: string) {
+function parseProposal(value: string): { summary: string; files: ProposedFile[]; tests: string[]; risks: string[] } {
   const cleaned = value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
