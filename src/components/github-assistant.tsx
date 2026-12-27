@@ -39,9 +39,9 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
   useEffect(() => { void loadRepositories(); }, []);
   useEffect(() => { onBusyChange(busy); }, [busy, onBusyChange]);
   useEffect(() => {
-    if (!pendingRequest.trim()) return;
+    if (!pendingRequest.trim() || loadingRepos) return;
     void send(pendingRequest).finally(onRequestHandled);
-  }, [pendingRequest]);
+  }, [pendingRequest, loadingRepos]);
 
   async function loadRepositories() {
     setLoadingRepos(true); setConnectionMessage(""); setError("");
