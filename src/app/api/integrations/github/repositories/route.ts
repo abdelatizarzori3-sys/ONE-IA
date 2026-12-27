@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getToken, startAuthorization, UserAuthorizationRequiredError } from "@vercel/connect";
 import { auth } from "@/lib/auth/server";
 
@@ -17,7 +17,7 @@ async function githubGet(token: string, path: string) {
   return data;
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const { data: session } = await auth.getSession();
     if (!session?.user?.id) return NextResponse.json({ error: "سجّل الدخول أولاً." }, { status: 401 });
@@ -26,7 +26,7 @@ export async function GET() {
     try { token = await getToken("github/one-ai-github", { subject }); }
     catch (error) {
       if (!(error instanceof UserAuthorizationRequiredError)) throw error;
-      const { url } = await startAuthorization("github/one-ai-github", { subject }, { callbackUrl: "https://one-ai-seven.vercel.app/github-agent?github=connected" });
+      const { url } = await startAuthorization("github/one-ai-github", { subject }, { callbackUrl: new URL("/?github=connected", request.url).toString() });
       return NextResponse.json({ connected: false, authorizationRequired: true, authorizationUrl: url, error: "اربط حساب GitHub الخاص بك للمتابعة." }, { status: 409, headers: { "Cache-Control": "no-store" } });
     }
     const installations: Array<{ id: number }> = [];
