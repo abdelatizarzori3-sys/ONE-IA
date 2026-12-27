@@ -43,15 +43,15 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
     void send(pendingRequest).finally(onRequestHandled);
   }, [pendingRequest, loadingRepos]);
 
-  async function loadRepositories() {
+  async function loadRepositories(): Promise<{ repositories: Repository[]; authorizationUrl: string }> {
     setLoadingRepos(true); setConnectionMessage(""); setError("");
     try {
       const response = await fetch("/api/integrations/github/repositories", { credentials: "same-origin", cache: "no-store" });
       const data = await response.json();
       if (response.status === 409 && data.authorizationRequired && typeof data.authorizationUrl === "string") {
         setRepositories([]); setSelectedRepo(null); setAuthorizationUrl(data.authorizationUrl);
-        setConnectionMessage(ar ? "اربط حساب GitHub عندما تحتاج إلى فحص مستودع أو تعديل ملف. يمكنك مواصلة النقاش هنا دون ربط." : "Connect GitHub when you need repository inspection or file changes. You can keep chatting here without connecting.");
-        return;
+        setConnectionMessage(ar ? "اربط حساب GitHub عندما تحتاج إلى فحص مستودع أو تعديل ملف. يمكنك مواصلة النقاش هنا دون ربط." : "Connect GitHub when you need repository inspection or file changes. You can keep chatting here meanwhile.");
+        return { repositories: [], authorizationUrl: data.authorizationUrl };
       }
       if (!response.ok) throw new Error(data.error || "تعذر تحميل مستودعات GitHub.");
       setAuthorizationUrl("");
@@ -59,8 +59,11 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       setRepositories(list);
       setSelectedRepo(current => current && list.some(item => item.id === current.id) ? list.find(item => item.id === current.id)! : list.length === 1 ? list[0] : null);
       if (!list.length) setConnectionMessage(ar ? "لا توجد مستودعات متاحة لهذا التفويض بعد. يمكنك متابعة النقاش أو منح التطبيق وصولاً إلى مستودع من GitHub." : "No repositories are available to this authorization yet. You can keep chatting or grant the GitHub app access to a repository.");
+      return { repositories: list, authorizationUrl: "" };
     } catch (cause) {
-      setConnectionMessage(cause instanceof Error ? cause.message : "تعذر تحميل مستودعات GitHub.");
+      const message = cause instanceof Error ? cause.message : "تعذر تحميل مستودعات GitHub.";
+      setConnectionMessage(message);
+      return { repositories: [], authorizationUrl: "" };
     } finally { setLoadingRepos(false); }
   }
 
@@ -118,7 +121,21 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
 
       const wantsChange = isChangeRequest(value);
       const wantsInspect = isInspectionRequest(value);
-      const chosen = selectedRepo || (repositories.length === 1 ? repositories[0] : null);
+      let availableRepositories = repositories;
+      let currentAuthorizationUrl = authorizationUrl;
+      if (!availableRepositories.length && !currentAuthorizationUrl) {
+        const refreshed = await loadRepositories();
+        availableRepositories = refreshed.repositories;
+        currentAuthorizationUrl = refreshed.authorizationUrl;
+      }
+      const namedRepository = availableRepositories.find(repo =>
+        value.toLowerCase().includes(repo.fullName.toLowerCase()) ||
+        value.toLowerCase().includes(repo.name.toLowerCase())
+      );
+      const chosen = selectedRepo && availableRepositories.some(repo => repo.id === selectedRepo.id)
+        ? selectedRepo
+        : namedRepository || (availableRepositories.length === 1 ? availableRepositories[0] : null);
+      if (namedRepository && namedRepository.id !== selectedRepo?.id) setSelectedRepo(namedRepository);
 
       if (!wantsChange && !wantsInspect) {
         const answer = await askModel(next.slice(0, -1), (ar ? "أجب كمساعد GitHub وبرمجة خبير، بمحادثة طبيعية مباشرة. لا تطلب اختيار مستودع ما لم تتطلبه المهمة. لا تدّع تنفيذ أي إجراء.\n\nسؤال المستخدم: " : "Answer as a helpful GitHub and software engineering specialist in natural natural language. Do not require a repository unless the task needs one. Do not claim any action was performed.\n\nUser: ") + value);
@@ -126,12 +143,11 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       }
 
       if (!chosen) {
-        if (!repositories.length && !authorizationUrl) await loadRepositories();
-        const reply = authorizationUrl
-          ? (ar ? "لأفحص المستودع أو أغيّر ملفاً، اربط حساب GitHub من زر التفويض ثم اختر المستودع. يمكننا متابعة النقاش هنا الآن." : "To inspect a repository or change a file, connect GitHub using the authorization link, then choose a repository. We can keep discussing the task here meanwhile.")
-          : repositories.length
-            ? (ar ? "اختر المستودع من القائمة أعلاه لأفحصه. يمكننا مواصلة النقاش دون اختيار مستودع." : "Choose a repository from the list above so I can inspect it. We can continue discussing without selecting one.")
-            : (ar ? "لم يظهر مستودع مفوّض بعد. استخدم رابط ربط GitHub أعلى هذه النافذة، ثم أعد تحميل المستودعات." : "No authorized repository is available yet. Use the GitHub authorization link above, then refresh repositories.");
+        const reply = currentAuthorizationUrl
+          ? (ar ? "أحتاج إلى تفويض حساب GitHub الخاص بك قبل الوصول إلى المستودعات. افتح رابط التفويض أعلاه، ثم أرسل طلبك مرة أخرى." : "I need your GitHub authorization before accessing repositories. Open the authorization link above, then send your request again.")
+          : availableRepositories.length > 1
+            ? (ar ? "وجدت عدة مستودعات في حسابك. اكتب اسم المستودع المطلوب هنا في المحادثة، وسأتابع الفحص أو التعديل عليه." : "I found multiple repositories in your account. Type the repository name here in the main chat and I’ll continue.")
+            : (ar ? "لم أجد مستودعاً متاحاً لهذا الحساب. تحقق من صلاحيات GitHub ثم أعد المحاولة." : "I couldn't find an available repository for this account. Check GitHub app access and try again.");
         setMessages(current => [...current, { role: "assistant", content: reply }]); return;
       }
 
@@ -182,10 +198,7 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
       <button type="button" onClick={() => void loadRepositories()} disabled={loadingRepos} style={{ border: "1px solid rgba(160,190,230,.22)", background: "#101b2b", color: "#d8e5f4", borderRadius: 8, padding: "7px 10px", fontSize: 11 }}>{ar ? "تحديث المستودعات" : "Refresh repositories"}</button>
     </div>
     {connectionMessage && <p role="status" style={{ color: "#e7c47a", fontSize: 12, lineHeight: 1.7, margin: "0 0 10px" }}>{connectionMessage}</p>}
-    {repositories.length > 0 && <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: 12 }}>
-      <button type="button" onClick={() => setSelectedRepo(null)} aria-pressed={!selectedRepo} style={{ border: "1px solid rgba(160,190,230,.22)", background: !selectedRepo ? "rgba(112,220,232,.16)" : "#0b1421", color: "#d8e5f4", borderRadius: 8, padding: "7px 10px", fontSize: 11 }}>{ar ? "دردشة عامة" : "General chat"}</button>
-      {repositories.map(repo => <button type="button" key={repo.id} onClick={() => setSelectedRepo(repo)} aria-pressed={selectedRepo?.id === repo.id} style={{ border: selectedRepo?.id === repo.id ? "1px solid #70dce8" : "1px solid rgba(160,190,230,.22)", background: selectedRepo?.id === repo.id ? "rgba(112,220,232,.16)" : "#0b1421", color: "#d8e5f4", borderRadius: 8, padding: "7px 10px", fontSize: 11 }}>{repo.fullName}{repo.private ? " · private" : ""}</button>)}
-    </div>}
+    {repositories.length > 0 && <p style={{ color: "#9aabc0", fontSize: 11, lineHeight: 1.6, margin: "0 0 12px" }}>{ar ? "المستودعات المتاحة: " : "Available repositories: "}{repositories.map(repo => repo.fullName).join(" · ")}{repositories.length > 1 ? (ar ? " — اكتب اسم المستودع في المحادثة لاختياره." : " — name one in the main chat to select it.") : ""}</p>}
     {status && <p role="status" style={{ color: "#9de8c5", fontSize: 11 }}>{status}</p>}
     {error && <p role="alert" style={{ color: "#ffaaaa", fontSize: 12 }}>{error}</p>}
     {busy && <p role="status" style={{ color: "#9de8c5", fontSize: 12 }}>{ar ? "يجري تنفيذ طلبك من المحادثة الرئيسية…" : "Processing your request from the main chat…"}</p>}
