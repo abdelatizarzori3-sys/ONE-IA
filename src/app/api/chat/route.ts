@@ -112,7 +112,7 @@ CONVERSATIONAL BEHAVIOR
             body: JSON.stringify({
               systemInstruction: { parts: [{ text: systemPrompt }] },
               contents: geminiContents,
-              generationConfig: { temperature: 0.7, maxOutputTokens: 2048 },
+              generationConfig: { temperature: 0.7, maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: "HIGH" } },
             }),
             signal: AbortSignal.timeout(50000),
           }
@@ -152,7 +152,7 @@ CONVERSATIONAL BEHAVIOR
       }] : []),
     ];
 
-    for (const candidateProvider of openAiCompatibleProviders) {
+    for (const candidateProvider of (geminiApiKey ? [] : openAiCompatibleProviders)) {
       if (answer.trim()) break;
       try {
         const response = await fetch(`${candidateProvider.baseUrl}/chat/completions`, {
