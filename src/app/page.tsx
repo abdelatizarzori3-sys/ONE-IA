@@ -73,19 +73,23 @@ export default function Home() {
   }, []);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("github") === "connected") {
+    const githubEntry = params.get("github");
+    if (githubEntry === "connected" || githubEntry === "open") {
       setGithubOpen(true);
-      try {
-        const raw = window.sessionStorage.getItem("one-ai:github-pending");
-        if (raw) {
-          const saved = JSON.parse(raw) as { text?: string; at?: number };
-          if (typeof saved.text === "string" && saved.text.trim() && typeof saved.at === "number" && Date.now() - saved.at < 10 * 60 * 1000) {
-            setBusy(true);
-            setPendingGithubRequest(saved.text);
+      setActive("Chat");
+      if (githubEntry === "connected") {
+        try {
+          const raw = window.sessionStorage.getItem("one-ai:github-pending");
+          if (raw) {
+            const saved = JSON.parse(raw) as { text?: string; at?: number };
+            if (typeof saved.text === "string" && saved.text.trim() && typeof saved.at === "number" && Date.now() - saved.at < 10 * 60 * 1000) {
+              setBusy(true);
+              setPendingGithubRequest(saved.text);
+            }
+            window.sessionStorage.removeItem("one-ai:github-pending");
           }
-          window.sessionStorage.removeItem("one-ai:github-pending");
-        }
-      } catch { /* Continue without restoring a pending task if session storage is unavailable. */ }
+        } catch { /* Continue without restoring a pending task if session storage is unavailable. */ }
+      }
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
