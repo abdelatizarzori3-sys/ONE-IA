@@ -89,7 +89,7 @@ export default function Home() {
     const githubIntent = (githubContext || githubArtifact) && githubAction;
     if (githubIntent) {
       setDraft(""); setAttachedName(""); setError(""); setActive("Chat");
-      setGithubOpen(true); setPendingGithubRequest(value);
+      setBusy(true); setGithubOpen(true); setPendingGithubRequest(value);
       return;
     }
     const next: Message[] = [...messages, { role: "user", content: value }];
