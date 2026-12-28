@@ -39,22 +39,6 @@ export default function GitHubAssistant({ ar, onClose, messages, setMessages, co
 
   useEffect(() => { void loadRepositories(); }, []);
   useEffect(() => {
-    if (loadingRepos || authorizationUrl || repositories.length === 0) return;
-    try {
-      const raw = window.sessionStorage.getItem("one-ai:github-pending");
-      if (!raw) return;
-      const pending = JSON.parse(raw) as { text?: string; at?: number };
-      if (typeof pending.text !== "string" || !pending.text.trim() || typeof pending.at !== "number" || Date.now() - pending.at > 15 * 60 * 1000) {
-        window.sessionStorage.removeItem("one-ai:github-pending");
-        return;
-      }
-      window.sessionStorage.removeItem("one-ai:github-pending");
-      void send(pending.text);
-    } catch {
-      // The user can resend the request if session storage is unavailable.
-    }
-  }, [loadingRepos, authorizationUrl, repositories.length]);
-  useEffect(() => {
     if (!pendingRequest.trim()) return;
     onBusyChange(true);
     if (loadingRepos) return;
