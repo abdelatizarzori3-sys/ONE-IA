@@ -41,14 +41,6 @@ export default function Home() {
   const ar = language === "AR";
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("github") !== "connected") return;
-    setGithubOpen(true);
-    params.delete("github");
-    const query = params.toString();
-    window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
-  }, []);
-  useEffect(() => {
     const selected = new URLSearchParams(window.location.search).get("agent");
     if (selected) {
       setAgentId(selected);
@@ -90,7 +82,7 @@ export default function Home() {
           const raw = window.sessionStorage.getItem("one-ai:github-pending");
           if (raw) {
             const saved = JSON.parse(raw) as { text?: string; at?: number };
-            if (typeof saved.text === "string" && saved.text.trim() && typeof saved.at === "number" && Date.now() - saved.at < 10 * 60 * 1000) {
+            if (typeof saved.text === "string" && saved.text.trim() && typeof saved.at === "number" && Date.now() - saved.at <= 15 * 60 * 1000) {
               setBusy(true);
               setPendingGithubRequest(saved.text);
             }
@@ -98,7 +90,9 @@ export default function Home() {
           }
         } catch { /* Continue without restoring a pending task if session storage is unavailable. */ }
       }
-      window.history.replaceState({}, "", window.location.pathname);
+      params.delete("github");
+      const query = params.toString();
+      window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
     }
   }, []);
   function changeLanguage(next: "EN" | "AR") { setLanguage(next); window.localStorage.setItem("one-ai-language", next); }
