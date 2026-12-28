@@ -41,6 +41,14 @@ export default function Home() {
   const ar = language === "AR";
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("github") !== "connected") return;
+    setGithubOpen(true);
+    params.delete("github");
+    const query = params.toString();
+    window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+  }, []);
+  useEffect(() => {
     const selected = new URLSearchParams(window.location.search).get("agent");
     if (selected) {
       setAgentId(selected);
