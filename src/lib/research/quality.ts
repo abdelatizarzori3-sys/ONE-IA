@@ -113,7 +113,7 @@ export function buildTavilyReport(
       .map((source, sourceIndex) => ({ source, number: sourceIndex + 1 }))
       .filter(({ source }) => (source.axes || []).includes(index + 1))
       .map(({ source, number }) => `- [${number}] **${source.title}**: ${source.snippet || "لم يتوفر مقتطف كافٍ؛ افتح المصدر الأصلي للتحقق."}`)
-      .join("\\n");
+      .join("\n");
     const references = sources
       .map((source, sourceIndex) => (source.axes || []).includes(index + 1) ? sourceIndex + 1 : 0)
       .filter(Boolean);
@@ -121,7 +121,7 @@ export function buildTavilyReport(
       `## المحور ${index + 1}: ${angles[index]}`,
       evidence || "لم يُعثر على مصدر صالح ومرتبط بهذا المحور. لا تُستنتج نتائج من إجابة عامة غير مسندة.",
       `المصادر الداعمة: ${references.length ? references.map(number => `[${number}]`).join("، ") : "لا توجد مصادر صالحة مرتبطة بهذا المحور."}`
-    ].join("\\n\\n");
+    ].join("\n\n");
   });
   const comparison = angles.map((angle, index) => {
     const count = sources.filter(source => (source.axes || []).includes(index + 1)).length;
@@ -140,5 +140,5 @@ export function buildTavilyReport(
     `عدد المصادر التي ظهرت في أكثر من محور: ${crossAxisSources}. تكرار المصدر نفسه عبر المحاور لا يُحسب دليلاً مستقلاً إضافياً.`,
     "## القيود المنهجية",
     "هذا مسار احتياطي يعتمد على مقتطفات نتائج Tavily ودرجات الصلة، وليس تحققاً بشرياً مستقلاً من كل صفحة. قد لا تتوفر تواريخ نشر لبعض الصفحات؛ وعند غياب التاريخ لا يمكن تأكيد حداثة المعلومة من بيانات البحث وحدها. لا تُعد كثرة النتائج أو درجة الصلة وحدهما دليلاً على صحة الادعاء."
-  ].join("\\n\\n");
+  ].join("\n\n");
 }
