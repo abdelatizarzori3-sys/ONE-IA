@@ -79,3 +79,11 @@ test("fallback report cites source snippets instead of relying on an uncited gen
   assert.doesNotMatch(report, /Uncited broad claim/);
   assert.match(report, /لا توجد مصادر صالحة مرتبطة بهذا المحور/);
 });
+
+test("formats fallback report with real line breaks, not literal escape sequences", () => {
+  const findings = [{ text: "", sources: [{ title: "A", url: "https://a.example", snippet: "Evidence A" }] }];
+  const sources = prepareResearchSources(findings, 18, now);
+  const report = buildTavilyReport("Test topic", ["Background"], findings, sources, "2026-12-26");
+  assert.match(report, /\n/);
+  assert.doesNotMatch(report, /\\n/);
+});
